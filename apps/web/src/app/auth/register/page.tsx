@@ -17,6 +17,7 @@ import {
   TrendingUpIcon,
 } from "@hugeicons/core-free-icons";
 import GoogleMark from "@/components/GoogleMark";
+import EmailVerificationOtp from "@/components/EmailVerificationOtp";
 
 export default function RegisterPage() {
   return (
@@ -43,6 +44,11 @@ function RegisterContent() {
     password_confirm: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Set once the account exists but the email is not yet verified. While true,
+  // the form is replaced by the OTP step rather than navigating straight on —
+  // the account is real at this point, so a refresh still lands the user in
+  // onboarding, where the same step is shown.
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +65,13 @@ function RegisterContent() {
       await socialLogin("firebase", idToken, form.full_name, refCode || undefined);
 
       const user = useAuthStore.getState().user;
+      // Unverified: keep the shopper on this page for the OTP step instead of
+      // moving them on. Verified already (rare — a provider that vouches for
+      // the address): go straight through.
+      if (user && !user.is_verified) {
+        setPendingEmail(form.email);
+        return;
+      }
       if (user && !user.has_merchant) {
         toast.success("Account created! Let's set up your store.");
         router.push("/auth/onboarding");
@@ -100,13 +113,37 @@ function RegisterContent() {
           </div>
 
           <div className="auth-split__head">
-            <h1 className="auth-split__title">Create your account</h1>
+            <h1 className="auth-split__title">
+              {pendingEmail ? "Verify your email" : "Create your account"}
+            </h1>
             <p className="auth-split__sub">
-              A storefront, a checkout your customers pay from their phone, and
-              one dashboard for both.
+              {pendingEmail
+                ? "One quick step to secure your account."
+                : "A storefront, a checkout your customers pay from their phone, and one dashboard for both."}
             </p>
           </div>
 
+          {pendingEmail ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+              <EmailVerificationOtp
+                email={pendingEmail}
+                onVerified={() => {
+                  const user = useAuthStore.getState().user;
+                  router.push(user && !user.has_merchant ? "/auth/onboarding" : "/dashboard");
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary btn-full"
+                onClick={() => {
+                  const user = useAuthStore.getState().user;
+                  router.push(user && !user.has_merchant ? "/auth/onboarding" : "/dashboard");
+                }}
+              >
+                Skip for now
+              </button>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit}>
             <div className="input-group">
               <label className="input-label" htmlFor="full_name">Full name</label>
@@ -216,6 +253,7 @@ function RegisterContent() {
               )}
             </button>
           </form>
+          )}
 
           <div className="divider" style={{ margin: "18px 0", fontSize: 12, textTransform: "uppercase", fontWeight: 600 }}>
             or

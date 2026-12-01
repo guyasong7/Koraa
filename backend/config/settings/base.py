@@ -317,6 +317,19 @@ REST_FRAMEWORK = {
         # but a shopper legitimately retries after mistyping a number, and each
         # attempt is one call.
         "checkout-pay": "12/minute",
+        # Email-verification OTP. These namespace the 6-digit code's abuse
+        # surface away from the general `anon` bucket.
+        #
+        # Request: a person needs one code, then maybe one resend. Five a minute
+        # per IP leaves room for a shared NAT while still bounding a caller
+        # cycling addresses. The per-user resend cooldown in
+        # apps.accounts.models is the real per-address throttle; this is the
+        # coarse net across addresses.
+        "otp-request": "5/minute",
+        # Verify: the per-OTP attempt ceiling (5) is the primary defence against
+        # guessing. This caps the rate a single IP can try codes across accounts,
+        # so a leaked or guessed address cannot be swept quickly.
+        "otp-verify": "10/minute",
     },
 }
 

@@ -196,3 +196,59 @@ def generate_sign_in_with_email_link(email: str) -> str:
         action_code_settings=_action_code_settings(),
         app=_app,
     )
+
+
+# ── Verification state sync (Django → Firebase) ───────────────────────────────
+
+def mark_email_verified(email: str) -> bool:
+    """
+    Mirror an email-verified state onto the Firebase user for `email`.
+
+    Called after our own OTP confirm succeeds, because Django now owns
+    ``user.is_verified`` but Firebase holds a separate ``emailVerified`` flag on
+    the account the browser signs in with. Keeping the two aligned means a token
+    minted later (login, token refresh) still reports the address as verified
+    rather than reverting the claim the backend just flipped.
+
+    **Best-effort by design.** Django is the source of truth; this must never
+    make an OTP confirm fail. Every expected failure — no Admin SDK, no Firebase
+    account for the address (an OTP-only signup), a network blip — is logged and
+    swallowed, and the caller proceeds regardless. Only a genuine success
+    returns True.
+
+    Returns True when Firebase confirmed the update, False otherwise.
+    """
+    from firebase_admin import auth as firebase_auth
+
+    if _app is None:
+        logger.info(
+            "Skipping Firebase email_verified sync for %s — Admin SDK unavailable.",
+            email,
+        )
+        return False
+
+    try:
+        fb_user = firebase_auth.get_user_by_email(email, app=_app)
+    except firebase_auth.UserNotFoundError:
+        # A Django-only account (created through the OTP path, no Firebase UID).
+        # Nothing to mirror; not an error.
+        logger.info(
+            "No Firebase user for %s; nothing to sync email_verified to.", email
+        )
+        return False
+    except Exception as exc:  # pragma: no cover - network/config failure
+        logger.warning("Firebase lookup failed for %s during sync: %s", email, exc)
+        return False
+
+    # Already verified — skip the round trip.
+    if getattr(fb_user, "email_verified", False):
+        return True
+
+    try:
+        firebase_auth.update_user(fb_user.uid, email_verified=True, app=_app)
+        return True
+    except Exception as exc:  # pragma: no cover - network/config failure
+        logger.warning(
+            "Firebase email_verified sync failed for %s: %s", email, exc
+        )
+        return False
