@@ -8,10 +8,7 @@ import { authApi, merchantApi, storeApi, teamApi } from "@/lib/api";
 import { ROOT_DOMAIN, storefrontHost } from "@/lib/rootDomain";
 
 import { toast } from "@/lib/toast";
-import {
-  sendVerificationEmail,
-  refreshEmailVerification,
-} from "@/lib/firebase";
+import EmailVerificationOtp from "@/components/EmailVerificationOtp";
 import { paymentApi } from "@/lib/api";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -310,7 +307,6 @@ function ProfileTab() {
 function IdentityTab() {
   const { user, fetchMe } = useAuthStore();
   const [loading, setLoading] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
 
   // ── Personal info state ───────────────────────────────────────
   const [infoSaving, setInfoSaving] = useState(false);
@@ -419,53 +415,6 @@ function IdentityTab() {
     } catch (error: any) {
       console.error("Upload Error:", error.response?.data || error);
       toast.error(error.response?.data?.detail || "Failed to upload document.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSendVerificationLink = async () => {
-    try {
-      setLoading(true);
-      // `false` means Firebase no longer holds a session in this browser, which
-      // it can only answer once the SDK has finished restoring one. A Koraa
-      // session outliving its Firebase session is the case this catches.
-      if (!(await sendVerificationEmail())) {
-        toast.error("Please log out and log in again to send the verification link.");
-        return;
-      }
-      setOtpSent(true);
-      toast.success("Verification link sent! Please check your email.");
-      setTimeout(() => setOtpSent(false), 60000); // allow resend after 60s
-    } catch (err: any) {
-      if (err.code === "auth/too-many-requests") {
-        toast.error("Too many requests. Please wait a minute before trying again.");
-      } else {
-        toast.error(err.message || "Failed to send verification email.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRefreshStatus = async () => {
-    setLoading(true);
-    try {
-      // Non-null only once Firebase agrees the address is verified, so the
-      // backend is only asked to re-read the claim when it has actually changed.
-      const idToken = await refreshEmailVerification();
-      if (idToken) {
-        await useAuthStore.getState().socialLogin("firebase", idToken);
-      }
-      await fetchMe();
-      const updatedUser = useAuthStore.getState().user;
-      if (updatedUser?.is_verified) {
-        toast.success("Email successfully verified!");
-      } else {
-        toast.error("Email not yet verified. Please click the link in your email.");
-      }
-    } catch (err) {
-      toast.error("Failed to check verification status.");
     } finally {
       setLoading(false);
     }
@@ -626,21 +575,22 @@ function IdentityTab() {
             <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>{user?.email}</p>
           </div>
           {!user?.is_verified ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-                {otpSent ? "Link sent!" : "Not verified"}
-              </span>
-              <button className="btn btn-secondary btn-sm" onClick={handleSendVerificationLink} disabled={loading || otpSent}>
-                {otpSent ? "Resend in 60s" : "Send Link"}
-              </button>
-              <button className="btn btn-primary btn-sm" onClick={handleRefreshStatus} disabled={loading}>
-                Refresh Status
-              </button>
-            </div>
+            <span className="badge" style={{ background: "rgba(234,179,8,0.1)", color: "#ca8a04", fontSize: 12 }}>Not Verified</span>
           ) : (
             <span className="badge" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>Verified</span>
           )}
         </div>
+
+        {/* The 6-digit OTP flow. Same shared component the register and
+            onboarding pages use, so the wording and the resend cooldown are
+            identical everywhere. Replaces the old Firebase-link "Send Link"
+            button; the backend owns is_verified and mirrors it to Firebase. */}
+        {!user?.is_verified && user?.email && (
+          <EmailVerificationOtp
+            email={user.email}
+            onVerified={() => { void fetchMe(); }}
+          />
+        )}
 
         <div style={{ padding: 16, background: "var(--surface-900)", border: "1px solid var(--border)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>

@@ -157,3 +157,109 @@ class TestMeEndpoint:
         client.credentials(HTTP_AUTHORIZATION=f"Bearer {data['access']}")
         response = client.patch("/api/v1/auth/me/", {"full_name": "Updated Name"}, format="json")
         assert response.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.django_db
+class TestEmailOTPHardening:
+    """The security properties the email-OTP flow must hold."""
+
+    def test_request_does_not_reveal_unknown_email(self, client):
+        # An unknown address must answer exactly like a known one — same status,
+        # same body — so the endpoint is not an account-existence oracle.
+        response = client.post(
+            "/api/v1/auth/verify-email/request/",
+            {"email": "nobody@koraa.test"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_200_OK
+        assert "account exists" in response.data["message"].lower()
+
+    def test_request_known_email_same_response(self, client, registered_user):
+        user, _ = registered_user
+        response = client.post(
+            "/api/v1/auth/verify-email/request/",
+            {"email": user.email},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_200_OK
+        assert "account exists" in response.data["message"].lower()
+
+    def test_confirm_unknown_email_generic_error(self, client, db):
+        response = client.post(
+            "/api/v1/auth/verify-email/confirm/",
+            {"email": "nobody@koraa.test", "otp": "123456"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        # Same message a wrong code gets — no "no account" giveaway.
+        assert "invalid or expired" in str(response.data).lower()
+
+    def test_resend_cooldown_does_not_issue_second_code(self, client, registered_user):
+        from apps.accounts.models import EmailVerificationOTP
+
+        user, _ = registered_user
+        # First request issues a code.
+        client.post(
+            "/api/v1/auth/verify-email/request/",
+            {"email": user.email},
+            format="json",
+        )
+        first_count = EmailVerificationOTP.objects.filter(user=user).count()
+        assert first_count == 1
+
+        # Immediate second request is inside the cooldown and must not add one.
+        client.post(
+            "/api/v1/auth/verify-email/request/",
+            {"email": user.email},
+            format="json",
+        )
+        assert EmailVerificationOTP.objects.filter(user=user).count() == first_count
+
+    def test_wrong_code_locks_out_after_max_attempts(self, client, registered_user):
+        from apps.accounts.models import EmailVerificationOTP
+
+        user, _ = registered_user
+        otp_code, otp_obj = EmailVerificationOTP.generate(user)
+
+        # Exhaust the attempt budget with wrong guesses.
+        for _ in range(EmailVerificationOTP.MAX_ATTEMPTS):
+            response = client.post(
+                "/api/v1/auth/verify-email/confirm/",
+                {"email": user.email, "otp": "000000"},
+                format="json",
+            )
+            assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+        otp_obj.refresh_from_db()
+        assert otp_obj.is_used is True
+        assert otp_obj.attempts >= EmailVerificationOTP.MAX_ATTEMPTS
+
+        # The correct code must now fail too — the code is burned.
+        response = client.post(
+            "/api/v1/auth/verify-email/confirm/",
+            {"email": user.email, "otp": otp_code},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        user.refresh_from_db()
+        assert user.is_verified is False
+
+    def test_verify_throttle_returns_429(self, client, registered_user):
+        from django.core.cache import cache
+        from apps.accounts.models import EmailVerificationOTP
+
+        cache.clear()  # start the throttle window clean
+        user, _ = registered_user
+        EmailVerificationOTP.generate(user)
+
+        statuses = []
+        # otp-verify is 10/minute; 12 attempts should hit the ceiling.
+        for _ in range(12):
+            resp = client.post(
+                "/api/v1/auth/verify-email/confirm/",
+                {"email": user.email, "otp": "000000"},
+                format="json",
+            )
+            statuses.append(resp.status_code)
+        assert status.HTTP_429_TOO_MANY_REQUESTS in statuses
+        cache.clear()
