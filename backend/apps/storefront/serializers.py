@@ -312,7 +312,23 @@ class FormSubmissionSerializer(serializers.ModelSerializer):
 
 class PublicStorefrontShowcaseSerializer(serializers.ModelSerializer):
     url = serializers.CharField(source='storefront_url', read_only=True)
+    logo = serializers.SerializerMethodField()
 
     class Meta:
         model = Store
         fields = ["id", "name", "slug", "tagline", "logo", "url"]
+
+    def get_logo(self, obj):
+        if not obj.logo:
+            return None
+        request = self.context.get("request")
+        logo_url = obj.logo.url
+        if logo_url.startswith(("http://", "https://")):
+            return logo_url
+        if request:
+            return request.build_absolute_uri(logo_url)
+        from django.conf import settings
+        api_root = getattr(settings, "KORAA_API_URL", "").rstrip("/")
+        if api_root:
+            return f"{api_root}{logo_url}"
+        return logo_url
