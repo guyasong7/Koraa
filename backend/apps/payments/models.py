@@ -50,7 +50,7 @@ class PaymentTransaction(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="payment_transactions")
 
     # Support both subscription and template purchases
-    external_id = models.CharField(max_length=100, unique=True, help_text="Our reference (order-123, template-uuid, etc.)")
+    external_id = models.CharField(max_length=100, unique=True, null=True, blank=True, help_text="Our reference (order-123, template-uuid, etc.)")
     fapshi_trans_id = models.CharField(max_length=100, blank=True, db_index=True)
     fapshi_transaction_id = models.CharField(max_length=100, blank=True, help_text="Alias for fapshi_trans_id")
 

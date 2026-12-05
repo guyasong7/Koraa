@@ -130,6 +130,14 @@ export default function OnboardingPage() {
       await useAuthStore.getState().fetchMe();
       toast.success("Business profile created!");
       setStep(2);
+      // Persist the welcome/verify prompt so the dashboard can show it once
+      // the navigation lands. See DashboardShell's pending-toast effect.
+      try {
+        sessionStorage.setItem(
+          "koraa:pending-toast",
+          JSON.stringify({ type: "welcome-verify" }),
+        );
+      } catch {}
       setTimeout(() => router.push("/dashboard"), 2000);
     } catch (err: any) {
       const data = err?.response?.data || {};

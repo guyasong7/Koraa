@@ -37,6 +37,12 @@ function BillingSuccessContent() {
       .then((res) => {
         const d = res.data;
         if (d.settled && d.payment_status === "paid") {
+          try {
+            sessionStorage.setItem(
+              "koraa:pending-toast",
+              JSON.stringify({ type: "plan-activated", plan: d.plan || "paid" }),
+            );
+          } catch {}
           setResult({ kind: "paid", plan: d.plan, reference: d.reference });
         } else if (d.settled && d.payment_status === "failed") {
           setResult({ kind: "failed" });

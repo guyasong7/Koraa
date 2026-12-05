@@ -27,6 +27,10 @@ def live_stats(request):
     total_storefronts = Store.objects.count()
     storefronts_this_hour = Store.objects.filter(created_at__gte=hour_ago).count()
 
+    # Paid plan users (non-free tier merchants)
+    from apps.merchants.models import Merchant
+    paid_users = Merchant.objects.exclude(tier="free").count()
+
     return Response({
         "timestamp": now.isoformat(),
         "users": {
@@ -37,6 +41,7 @@ def live_stats(request):
             "total": total_storefronts,
             "this_hour": storefronts_this_hour,
         },
+        "paid_users": paid_users,
     })
 
 

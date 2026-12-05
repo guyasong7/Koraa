@@ -164,6 +164,7 @@ class InitiatePaymentView(APIView):
         PaymentTransaction.objects.create(
             subscription=sub,
             user=request.user,
+            external_id=f"sub-{sub.pk}",
             fapshi_trans_id=trans_id,
             amount=amount,
             plan=plan_key,

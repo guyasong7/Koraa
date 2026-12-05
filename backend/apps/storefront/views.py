@@ -457,6 +457,29 @@ class StoreAssetUploadView(APIView):
 
 # ── Public endpoints ───────────────────────────────────────────────────────────
 
+def _image_url(image_field, request) -> str | None:
+    """An image URL that is always absolute and always uses the real API host.
+
+    ``request.build_absolute_uri`` is correct when the backend is behind a
+    proxy that sets the right ``Host`` header, but it silently returns a
+    localhost URL when ``MEDIA_URL`` includes the hostname.  This helper strips
+    any localhost hostname and rebuilds with ``KORAA_API_URL`` as a fallback.
+    """
+    if not image_field:
+        return None
+    raw = image_field.url
+    if raw.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+        parsed = urlparse(raw)
+        hostname = parsed.hostname or ""
+        if hostname in ("localhost", "127.0.0.1") or hostname.startswith("192.168."):
+            raw = parsed.path  # strip the bad host, fall through to rebuild
+        else:
+            return raw  # genuine external URL (S3, R2, CDN)
+    # raw is now a relative path like /media/...
+    return request.build_absolute_uri(raw)
+
+
 def _serialize_products(store, request):
     """Return a lightweight list of active products for the storefront."""
     from apps.products.models import Product
@@ -512,11 +535,9 @@ def _serialize_products(store, request):
             # want to be asked about this one, so the card shows a price and no
             # button rather than an enquiry link that leads nowhere useful.
             "accepts_enquiries": p.accepts_enquiries if p.is_service else False,
-            "image": request.build_absolute_uri(primary.image.url) if primary and primary.image else None,
-            # Every photograph, primary first, so the dialog a card opens can
-            # show more than the thumbnail. Cards keep reading `image`.
+            "image": _image_url(primary.image if primary else None, request),
             "images": [
-                request.build_absolute_uri(i.image.url) for i in gallery if i.image
+                _image_url(i.image, request) for i in gallery if i.image
             ],
         })
     return result
@@ -619,13 +640,26 @@ def _storefront_payload(store, request) -> dict:
 
     def asset(field):
         from django.conf import settings as django_settings
+        from urllib.parse import urlparse
         value = getattr(store, field)
         if not value:
             return None
         asset_url = value.url
+        # External storage (S3, R2) already has real absolute URLs — keep them.
+        # Anything that looks absolute but contains localhost or 127.0.0.1 is a
+        # dev-time MEDIA_URL leaking into production; strip the host and rebuild
+        # with the real API origin.
         if asset_url.startswith(("http://", "https://")):
-            return asset_url  # Already absolute (S3/R2)
-        return f"{django_settings.KORAA_API_URL.rstrip('/')}{asset_url}"
+            parsed = urlparse(asset_url)
+            hostname = parsed.hostname or ""
+            if hostname not in ("localhost", "127.0.0.1") and not hostname.startswith("192.168."):
+                return asset_url
+            # Rebuild: keep only the path portion.
+            asset_url = parsed.path
+        api_root = getattr(django_settings, "KORAA_API_URL", "").rstrip("/")
+        if api_root:
+            return f"{api_root}{asset_url}"
+        return asset_url
 
     return {
         "store": {

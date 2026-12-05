@@ -160,6 +160,32 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
 
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
+  // Show any toast that was queued by another page (register, onboarding,
+  // payment success) and stored in sessionStorage. Consumed once.
+  useEffect(() => {
+    if (!mounted || !user) return;
+    try {
+      const raw = sessionStorage.getItem("koraa:pending-toast");
+      if (!raw) return;
+      sessionStorage.removeItem("koraa:pending-toast");
+      const pending = JSON.parse(raw) as { type: string; plan?: string };
+      if (pending.type === "welcome-verify") {
+        toast("Welcome to Koraa! Please verify your account.", {
+          duration: 10000,
+          action: {
+            label: "Verify now",
+            onClick: () => router.push("/dashboard/settings?tab=identity"),
+          },
+        });
+      } else if (pending.type === "plan-activated" && pending.plan) {
+        const planName = pending.plan.replace(/^\w/, (c) => c.toUpperCase());
+        toast.success(`Congratulations! You are now on the ${planName} plan.`, {
+          duration: 6000,
+        });
+      }
+    } catch {}
+  }, [mounted, user, router]);
+
   const handleLogout = async () => {
     await logout();
     toast.success("Signed out");

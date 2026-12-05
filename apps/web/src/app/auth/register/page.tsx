@@ -66,6 +66,12 @@ function RegisterContent() {
         toast.success("Welcome! Redirecting to dashboard.");
         router.push("/dashboard");
       }
+      try {
+        sessionStorage.setItem(
+          "koraa:pending-toast",
+          JSON.stringify({ type: "welcome-verify" }),
+        );
+      } catch {}
     } catch (err: any) {
       if (err.code === "auth/email-already-in-use") {
         setErrors({ email: "Email is already registered." });
