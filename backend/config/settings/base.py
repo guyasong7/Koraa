@@ -66,6 +66,7 @@ LOCAL_APPS = [
     # "apps.customers",
     "apps.orders",
     "apps.analytics",
+    "apps.stats",  # Launch dashboard: real-time user & storefront stats
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

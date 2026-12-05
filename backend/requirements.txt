@@ -56,7 +56,7 @@ python-decouple==3.8
 # No external API calls needed. EasyOCR handles passport text extraction,
 # DeepFace matches selfie to ID photo using pre-trained models.
 easyocr==1.7.1
-deepface==0.99.3
+deepface==0.0.105
 
 # Admin theme
 django-jazzmin==3.0.5
