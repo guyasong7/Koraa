@@ -3,7 +3,6 @@
  * Located at: /dashboard/stats or as a separate admin page
  */
 import React, { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://api.koraa.cm/api/v1";
 
