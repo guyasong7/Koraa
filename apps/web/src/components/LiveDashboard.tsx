@@ -6,10 +6,26 @@ import React, { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://api.koraa.cm/api/v1";
 
+interface Stats {
+  timestamp: string;
+  users: { total: number; this_hour: number };
+  storefronts: { total: number; this_hour: number };
+}
+
+interface Storefront {
+  id: string;
+  name: string;
+  subdomain: string;
+  url: string;
+  merchant: string;
+  created_at: string;
+  product_count: number;
+}
+
 export function LiveDashboard() {
-  const [stats, setStats] = useState(null);
-  const [storefronts, setStorefronts] = useState([]);
-  const [lastUpdate, setLastUpdate] = useState(null);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [storefronts, setStorefronts] = useState<Storefront[]>([]);
+  const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
   // Fetch stats every 2 seconds
   useEffect(() => {
