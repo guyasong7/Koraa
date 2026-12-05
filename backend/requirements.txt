@@ -52,6 +52,12 @@ requests==2.32.3
 # products.views / stores.views read AI_API_* through decouple's config().
 python-decouple==3.8
 
+# Local identity verification — OCR + face matching for Cameroonian passports
+# No external API calls needed. EasyOCR handles passport text extraction,
+# DeepFace matches selfie to ID photo using pre-trained models.
+easyocr==1.7.1
+deepface==0.99.3
+
 # Admin theme
 django-jazzmin==3.0.5
 

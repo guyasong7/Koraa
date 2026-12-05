@@ -384,18 +384,32 @@ class MerchantPayoutAccountDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 @extend_schema(
     tags=["merchants"],
+    request={"multipart/form-data": {"type": "object", "properties": {
+        "id_document": {"type": "string", "format": "binary"},
+        "selfie_with_id": {"type": "string", "format": "binary"},
+        "id_document_back": {"type": "string", "format": "binary"},
+    }, "required": ["id_document", "selfie_with_id"]}},
     responses={200: {"type": "object", "properties": {
-        "session_id": {"type": "string"},
-        "verification_url": {"type": "string"},
         "status": {"type": "string"},
+        "message": {"type": "string"},
+        "verification_status": {"type": "string"},
     }}},
 )
 class MerchantStartVerificationView(APIView):
-    """POST /merchants/identity/verify/ — start a Didit verification session."""
+    """
+    POST /merchants/identity/verify/ — Start local identity verification.
+
+    Upload passport/ID front + selfie. The backend processes:
+    1. OCR extraction of passport data (Cameroonian format)
+    2. Face matching between selfie and ID photo
+    3. Returns approval/review/decline decision
+
+    No external API or credits needed — runs entirely on backend.
+    """
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        from . import didit
+        from . import local_verification
 
         try:
             merchant = get_active_merchant(request.user)
@@ -404,41 +418,57 @@ class MerchantStartVerificationView(APIView):
 
         identity, _ = MerchantIdentity.objects.get_or_create(merchant=merchant)
 
+        # Can re-verify unless already approved
         if identity.verification_status in (
             MerchantIdentity.VerificationStatus.APPROVED,
             MerchantIdentity.VerificationStatus.VERIFIED,
         ):
             return Response({"error": "Already verified."}, status=status.HTTP_400_BAD_REQUEST)
 
-        if identity.verification_status == MerchantIdentity.VerificationStatus.IN_PROGRESS and identity.didit_session_id:
-            try:
-                decision = didit.get_decision(str(identity.didit_session_id))
-                if decision and decision.get("status") not in ("Expired", "Abandoned"):
-                    return Response({
-                        "error": "A verification session is already in progress.",
-                        "session_id": str(identity.didit_session_id),
-                    }, status=status.HTTP_409_CONFLICT)
-            except Exception:
-                pass
+        # Require both front and selfie
+        id_document = request.FILES.get("id_document")
+        selfie_with_id = request.FILES.get("selfie_with_id")
+        id_document_back = request.FILES.get("id_document_back")
+
+        if not id_document:
+            return Response({"error": "id_document (passport/ID front) is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if not selfie_with_id:
+            return Response({"error": "selfie_with_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            result = didit.create_session(
-                vendor_data=str(merchant.id),
-                redirect_url=f"{settings.KORAA_DASHBOARD_URL}/dashboard/settings?tab=identity&verified=1",
+            logger.info(f"Starting local verification for merchant {merchant.id}")
+
+            # Save uploaded files to the identity object
+            identity.id_document = id_document
+            identity.selfie_with_id = selfie_with_id
+            if id_document_back:
+                identity.id_document_back = id_document_back
+            identity.save()
+
+            # Run verification
+            result = local_verification.verify_identity(
+                identity,
+                id_document_file=identity.id_document,
+                selfie_file=identity.selfie_with_id,
+                id_document_back_file=identity.id_document_back if id_document_back else None,
             )
+
+            logger.info(f"Verification result for {merchant.id}: {result['status']}")
+
+            return Response({
+                "status": result["status"],
+                "message": result["message"],
+                "verification_status": identity.verification_status,
+                "passport_data": result.get("passport_data", {}),
+                "face_match": result.get("face_match", {}),
+            }, status=status.HTTP_200_OK)
+
         except Exception as exc:
-            logger.exception("Didit create_session failed")
-            return Response({"error": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
-
-        identity.didit_session_id = result["session_id"]
-        identity.verification_status = MerchantIdentity.VerificationStatus.IN_PROGRESS
-        identity.save(update_fields=["didit_session_id", "verification_status", "updated_at"])
-
-        return Response({
-            "session_id": result["session_id"],
-            "verification_url": result["url"],
-            "status": "In Progress",
-        })
+            logger.exception(f"Local verification failed for merchant {merchant.id}")
+            return Response(
+                {"error": f"Verification failed: {str(exc)[:200]}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 
 @extend_schema(tags=["merchants"], exclude=True)
