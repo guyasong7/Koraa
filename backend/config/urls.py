@@ -49,6 +49,8 @@ api_v1_patterns = [
     path("notifications/", include("apps.notifications.urls")),
     # Themes & Templates marketplace
     path("", include("apps.themes.urls")),
+    # Launch stats dashboard: real-time user & storefront metrics
+    path("stats/", include("apps.stats.urls")),
 ]
 
 urlpatterns = [

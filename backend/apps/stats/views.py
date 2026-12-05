@@ -1,0 +1,66 @@
+"""Real-time stats API for launch dashboard."""
+from django.db.models import Count
+from django.utils import timezone
+from datetime import timedelta
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from django.contrib.auth import get_user_model
+from apps.stores.models import Store
+
+User = get_user_model()
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def live_stats(request):
+    """
+    GET /api/v1/stats/live/
+    Real-time stats: user count, storefront count, growth metrics.
+    """
+    now = timezone.now()
+    hour_ago = now - timedelta(hours=1)
+
+    total_users = User.objects.count()
+    users_this_hour = User.objects.filter(date_joined__gte=hour_ago).count()
+
+    total_storefronts = Store.objects.count()
+    storefronts_this_hour = Store.objects.filter(created_at__gte=hour_ago).count()
+
+    return Response({
+        "timestamp": now.isoformat(),
+        "users": {
+            "total": total_users,
+            "this_hour": users_this_hour,
+        },
+        "storefronts": {
+            "total": total_storefronts,
+            "this_hour": storefronts_this_hour,
+        },
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def latest_storefronts(request):
+    """
+    GET /api/v1/stats/storefronts/
+    Latest created storefronts for dashboard table.
+    """
+    limit = int(request.query_params.get('limit', 10))
+    storefronts = Store.objects.select_related('merchant').order_by('-created_at')[:limit]
+
+    data = [
+        {
+            "id": str(s.id),
+            "name": s.name,
+            "subdomain": s.subdomain,
+            "url": f"https://{s.subdomain}.koraa.cm",
+            "merchant": s.merchant.business_name,
+            "created_at": s.created_at.isoformat(),
+            "product_count": s.products.count(),
+        }
+        for s in storefronts
+    ]
+
+    return Response({"storefronts": data})
