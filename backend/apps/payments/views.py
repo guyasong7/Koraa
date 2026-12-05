@@ -161,15 +161,17 @@ class InitiatePaymentView(APIView):
             )
 
         Subscription.objects.filter(pk=sub.pk).update(fapshi_trans_id=trans_id)
-        PaymentTransaction.objects.create(
-            subscription=sub,
-            user=request.user,
+        PaymentTransaction.objects.update_or_create(
             external_id=f"sub-{sub.pk}",
-            fapshi_trans_id=trans_id,
-            amount=amount,
-            plan=plan_key,
-            billing_cycle=billing,
-            fapshi_status=CHARGE_REQUESTED,
+            defaults={
+                "subscription": sub,
+                "user": request.user,
+                "fapshi_trans_id": trans_id,
+                "amount": amount,
+                "plan": plan_key,
+                "billing_cycle": billing,
+                "fapshi_status": CHARGE_REQUESTED,
+            },
         )
 
         return Response(
