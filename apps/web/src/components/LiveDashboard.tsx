@@ -70,11 +70,16 @@ export function LiveDashboard() {
 
   if (!stats) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-gray-500">Loading live stats...</div>
+      <div className="flex items-center justify-center h-screen" style={{background: "var(--surface-950)"}}>
+        <div style={{color: "var(--text-primary)", fontSize: "18px"}}>Loading live stats...</div>
       </div>
     );
   }
+
+  const usersTotal = stats?.users?.total ?? 0;
+  const usersThisHour = stats?.users?.this_hour ?? 0;
+  const storesTotal = stats?.storefronts?.total ?? 0;
+  const storesThisHour = stats?.storefronts?.this_hour ?? 0;
 
   return (
     <div className="p-8 bg-gray-50 min-h-screen">
@@ -93,10 +98,10 @@ export function LiveDashboard() {
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-gray-600 text-sm font-medium">Total Users</div>
             <div className="text-4xl font-bold text-blue-600 mt-2">
-              {stats.users.total.toLocaleString()}
+              {usersTotal.toLocaleString()}
             </div>
             <div className="text-green-600 text-sm mt-2">
-              +{stats.users.this_hour} this hour
+              +{usersThisHour} this hour
             </div>
           </div>
 
@@ -104,10 +109,10 @@ export function LiveDashboard() {
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-gray-600 text-sm font-medium">Storefronts</div>
             <div className="text-4xl font-bold text-purple-600 mt-2">
-              {stats.storefronts.total.toLocaleString()}
+              {storesTotal.toLocaleString()}
             </div>
             <div className="text-green-600 text-sm mt-2">
-              +{stats.storefronts.this_hour} this hour
+              +{storesThisHour} this hour
             </div>
           </div>
 
@@ -115,8 +120,8 @@ export function LiveDashboard() {
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-gray-600 text-sm font-medium">Avg Store Size</div>
             <div className="text-4xl font-bold text-indigo-600 mt-2">
-              {stats.storefronts.total > 0
-                ? (stats.users.total / stats.storefronts.total).toFixed(1)
+              {storesTotal > 0
+                ? (usersTotal / storesTotal).toFixed(1)
                 : "—"}
             </div>
             <div className="text-gray-600 text-sm mt-2">users per store</div>
@@ -126,11 +131,8 @@ export function LiveDashboard() {
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-gray-600 text-sm font-medium">Activation</div>
             <div className="text-4xl font-bold text-orange-600 mt-2">
-              {stats.storefronts.total > 0
-                ? (
-                    (stats.storefronts.total / stats.users.total) *
-                    100
-                  ).toFixed(1)
+              {storesTotal > 0 && usersTotal > 0
+                ? ((storesTotal / usersTotal) * 100).toFixed(1)
                 : "0"}
               %
             </div>
