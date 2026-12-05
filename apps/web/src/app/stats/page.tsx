@@ -5,7 +5,7 @@
  */
 "use client";
 
-import { LiveDashboard } from "@/components/LiveDashboard";
+import { LiveDashboard } from "../components/LiveDashboard";
 
 export default function StatsPage() {
   return <LiveDashboard />;
