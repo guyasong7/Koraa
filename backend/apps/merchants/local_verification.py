@@ -220,9 +220,9 @@ def _compare_faces(selfie: Image.Image, id_img: Image.Image) -> dict:
         result = DeepFace.verify(
             img1_path=np.array(selfie),
             img2_path=np.array(id_img),
-            model_name="VGGFace2",
+            model_name="Facenet",
             distance_metric="cosine",
-            enforce_detection=True,
+            enforce_detection=False,
             detector_backend="opencv",
             silent=True,
         )
