@@ -3,7 +3,7 @@ from django.db.models import Count
 from django.utils import timezone
 from datetime import timedelta
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
 from apps.stores.models import Store
@@ -12,7 +12,7 @@ User = get_user_model()
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 def live_stats(request):
     """
     GET /api/v1/stats/live/
@@ -41,7 +41,7 @@ def live_stats(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 def latest_storefronts(request):
     """
     GET /api/v1/stats/storefronts/
