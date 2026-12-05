@@ -91,8 +91,8 @@ export const merchantApi = {
     formData
       ? api.post<{ status: string; message: string; passport_data: any; face_match: any; warnings: any[] }>(
           "/merchants/identity/verify/",
-          formData,
-          { headers: { "Content-Type": "multipart/form-data" } }
+          formData
+          // No Content-Type override — axios sets multipart/form-data with correct boundary automatically
         )
       : api.post<{ session_id: string; verification_url: string; status: string }>("/merchants/identity/verify/"),
   /** Send a 6-digit OTP via Camoo SMS to the given E.164 number. */
