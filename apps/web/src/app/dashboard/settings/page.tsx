@@ -8,6 +8,8 @@ import { authApi, merchantApi, storeApi, teamApi } from "@/lib/api";
 import { ROOT_DOMAIN, storefrontHost } from "@/lib/rootDomain";
 
 import { toast } from "@/lib/toast";
+import dynamic from "next/dynamic";
+const VerificationWizard = dynamic(() => import("@/components/VerificationWizard"), { ssr: false });
 import {
   sendVerificationEmail,
   refreshEmailVerification,
@@ -311,6 +313,7 @@ function IdentityTab() {
   const { user, fetchMe } = useAuthStore();
   const [loading, setLoading] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
+  const [showWizard, setShowWizard] = useState(false);
 
   // ── Personal info state ───────────────────────────────────────
   const [infoSaving, setInfoSaving] = useState(false);
@@ -853,39 +856,29 @@ function IdentityTab() {
                 <button
                   className="btn btn-primary"
                   disabled={loading}
-                  onClick={async () => {
-                    try {
-                      setLoading(true);
-                      // Open the blank tab synchronously so iOS Safari treats it
-                      // as a user-initiated popup. The async API call below would
-                      // otherwise cause the browser to block window.open.
-                      const popup = window.open("about:blank", "_blank");
-                      const res = await merchantApi.startVerification();
-                      const url = res.data.verification_url;
-                      if (popup && !popup.closed) {
-                        popup.location.href = url;
-                      } else {
-                        window.location.href = url;
-                      }
-                      toast.success("Verification started! Complete it in the new tab.");
-                      const updated = await merchantApi.getIdentity();
-                      setIdentityData(updated.data);
-                    } catch (err: any) {
-                      const msg = err?.response?.data?.error || "Failed to start verification.";
-                      if (err?.response?.status === 409) {
-                        toast.error("A verification session is already in progress.");
-                      } else {
-                        toast.error(msg);
-                      }
-                    } finally {
-                      setLoading(false);
-                    }
-                  }}
+                  onClick={() => setShowWizard(true)}
                 >
-                  {loading ? "Starting..." : identityData?.verification_status === "Not Started" || !identityData?.verification_status
+                  {identityData?.verification_status === "Not Started" || !identityData?.verification_status
                     ? "Start Verification" : "Retry Verification"}
                 </button>
               </div>
+            )}
+
+            {/* Verification Wizard */}
+            {showWizard && (
+              <VerificationWizard
+                onComplete={async (data) => {
+                  setShowWizard(false);
+                  const updated = await merchantApi.getIdentity();
+                  setIdentityData(updated.data);
+                  if (data.status === "Approved") {
+                    toast.success("Identity verified successfully! ✓");
+                  } else if (data.status === "In Review") {
+                    toast("Your documents are under review. We'll notify you shortly.", { icon: "🔎" });
+                  }
+                }}
+                onClose={() => setShowWizard(false)}
+              />
             )}
 
             {/* Refresh status button when in progress */}
