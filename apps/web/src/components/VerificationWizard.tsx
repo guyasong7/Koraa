@@ -13,7 +13,7 @@
  */
 import React, { useCallback, useRef, useState } from "react";
 import { merchantApi } from "@/lib/api";
-import toast from "react-hot-toast";
+import { toast } from "@/lib/toast";
 
 type Step = "intro" | "doc_front" | "doc_back" | "selfie" | "processing" | "result";
 
