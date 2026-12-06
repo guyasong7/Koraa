@@ -683,6 +683,15 @@ export default function CheckoutClient({ domain }: { domain: string }) {
               </div>
 
               {!onReview && (
+                <div className="co-row" style={{ fontSize: 13 }}>
+                  <span>Delivery fee</span>
+                  <span style={{ opacity: 0.7 }}>
+                    {money(DELIVERY_FEE)} <span style={{ fontSize: 11, opacity: 0.5, marginLeft: 4 }}>(covers shipping to your address)</span>
+                  </span>
+                </div>
+              )}
+
+              {!onReview && (
                 <button
                   className="co-btn"
                   type="button"
@@ -845,6 +854,12 @@ export default function CheckoutClient({ domain }: { domain: string }) {
                   {formData.firstName} {formData.lastName}<br />
                   {formData.shipping_address}, {formData.city}<br />
                   {formData.customer_email}{formData.customer_phone && ` • ${formData.customer_phone}`}
+                </div>
+
+                {/* Delivery fee info */}
+                <div style={{ padding: 14, background: "rgba(0,0,0,0.03)", borderRadius: 8, marginBottom: 16, fontSize: 12.5, lineHeight: 1.6 }}>
+                  <strong>Delivery fee: <span style={{ color: primary, fontWeight: 600 }}>{money(DELIVERY_FEE)}</span></strong><br />
+                  This covers shipping your order to the address you provided.
                 </div>
 
                 {orderNotes.trim() && (
