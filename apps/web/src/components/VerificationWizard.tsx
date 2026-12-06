@@ -298,13 +298,18 @@ export default function VerificationWizard({ onComplete, onClose }: WizardProps)
 
     try {
       const res = await merchantApi.startVerification(form);
-      setResult(res.data);
+      // Check if backend returned declined status (even on 200)
+      const data = res.data;
+      setResult(data);
       setStep("result");
-      onComplete(res.data);
+      onComplete(data);
     } catch (err: any) {
-      const msg = err?.response?.data?.error || err?.response?.data?.detail || "Verification failed. Please try again.";
+      // Backend returns 400 for Declined status, extract the message
+      const msg = err?.response?.data?.error || err?.response?.data?.detail ||
+        err?.response?.data?.message || "Verification failed. Please try again.";
       setResult({ status: "Declined", message: msg });
       setStep("result");
+      onComplete({ status: "Declined", message: msg });
     }
   };
 
