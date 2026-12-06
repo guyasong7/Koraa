@@ -875,6 +875,8 @@ function IdentityTab() {
                     toast.success("Identity verified successfully! ✓");
                   } else if (data.status === "In Review") {
                     toast("Your documents are under review. We'll notify you shortly.", { icon: "🔎" });
+                  } else if (data.status === "Declined") {
+                    toast.error(data.message || "Verification failed. Please try again.");
                   }
                 }}
                 onClose={() => setShowWizard(false)}
