@@ -455,13 +455,19 @@ class MerchantStartVerificationView(APIView):
 
             logger.info(f"Verification result for {merchant.id}: {result['status']}")
 
-            return Response({
+            response_data = {
                 "status": result["status"],
                 "message": result["message"],
                 "verification_status": identity.verification_status,
                 "passport_data": result.get("passport_data", {}),
                 "face_match": result.get("face_match", {}),
-            }, status=status.HTTP_200_OK)
+            }
+
+            # Return 400 for declined so frontend can show error toast
+            if result["status"] == "Declined":
+                return Response(response_data, status=status.HTTP_400_BAD_REQUEST)
+
+            return Response(response_data, status=status.HTTP_200_OK)
 
         except Exception as exc:
             logger.exception(f"Local verification failed for merchant {merchant.id}")
