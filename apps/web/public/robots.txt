@@ -1,0 +1,19 @@
+# Allow Google and other search engines to crawl Koraa
+User-agent: *
+Allow: /
+Allow: /store/
+Allow: /pricing
+Allow: /privacy
+Allow: /terms
+Disallow: /dashboard/
+Disallow: /auth/
+Disallow: /api/
+Disallow: /_next/
+Disallow: /api/
+
+# Sitemap
+Sitemap: https://www.koraa.cm/sitemap.xml
+Sitemap: https://koraa.cm/sitemap.xml
+
+# Crawl-delay (optional, in seconds)
+Crawl-delay: 1
