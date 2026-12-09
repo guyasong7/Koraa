@@ -142,11 +142,11 @@ class InitiatePaymentView(APIView):
                 {"error": str(exc), "charge_accepted": False},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except fapshi.FapshiUnavailable:
+        except fapshi.FapshiUnavailable as exc:
             logger.exception(
                 "Fapshi gave no answer charging subscription %s for %s — "
-                "the charge may exist",
-                sub.pk, request.user.email,
+                "the charge may exist: %s",
+                sub.pk, request.user.email, exc,
             )
             return Response(
                 {
@@ -158,6 +158,16 @@ class InitiatePaymentView(APIView):
                     "payment_status": "pending",
                 },
                 status=status.HTTP_202_ACCEPTED,
+            )
+        except Exception as exc:
+            logger.exception(
+                "Unexpected error initiating payment for subscription %s: %s",
+                sub.pk, exc,
+            )
+            sub.delete()
+            return Response(
+                {"error": "An unexpected error occurred. Please try again."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
         Subscription.objects.filter(pk=sub.pk).update(fapshi_trans_id=trans_id)
