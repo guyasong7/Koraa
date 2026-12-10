@@ -8,8 +8,6 @@ import { authApi, merchantApi, storeApi, teamApi } from "@/lib/api";
 import { ROOT_DOMAIN, storefrontHost } from "@/lib/rootDomain";
 
 import { toast } from "@/lib/toast";
-import dynamic from "next/dynamic";
-const VerificationWizard = dynamic(() => import("@/components/VerificationWizard"), { ssr: false });
 import {
   sendVerificationEmail,
   refreshEmailVerification,
@@ -311,9 +309,9 @@ function ProfileTab() {
 
 function IdentityTab() {
   const { user, fetchMe } = useAuthStore();
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
-  const [showWizard, setShowWizard] = useState(false);
 
   // ── Personal info state ───────────────────────────────────────
   const [infoSaving, setInfoSaving] = useState(false);
@@ -856,31 +854,12 @@ function IdentityTab() {
                 <button
                   className="btn btn-primary"
                   disabled={loading}
-                  onClick={() => setShowWizard(true)}
+                  onClick={() => router.push("/dashboard/verify")}
                 >
                   {identityData?.verification_status === "Not Started" || !identityData?.verification_status
                     ? "Start Verification" : "Retry Verification"}
                 </button>
               </div>
-            )}
-
-            {/* Verification Wizard */}
-            {showWizard && (
-              <VerificationWizard
-                onComplete={async (data) => {
-                  setShowWizard(false);
-                  const updated = await merchantApi.getIdentity();
-                  setIdentityData(updated.data);
-                  if (data.status === "Approved") {
-                    toast.success("Identity verified successfully! ✓");
-                  } else if (data.status === "In Review") {
-                    toast("Your documents are under review. We'll notify you shortly.", { icon: "🔎" });
-                  } else if (data.status === "Declined") {
-                    toast.error(data.message || "Verification failed. Please try again.");
-                  }
-                }}
-                onClose={() => setShowWizard(false)}
-              />
             )}
 
             {/* Refresh status button when in progress */}

@@ -12,6 +12,7 @@ type Step = "intro" | "doc_front" | "doc_back" | "selfie" | "processing" | "resu
 interface WizardProps {
   onComplete: (data: any) => void;
   onClose: () => void;
+  fullPage?: boolean;
 }
 
 interface FilePreview {
@@ -277,7 +278,7 @@ function SelfieZone({ preview, onFile }: { preview: FilePreview | null; onFile: 
 
 // ── Wizard ────────────────────────────────────────────────────────────────────
 
-export default function VerificationWizard({ onComplete, onClose }: WizardProps) {
+export default function VerificationWizard({ onComplete, onClose, fullPage = false }: WizardProps) {
   const [step, setStep] = useState<Step>("intro");
   const [docType, setDocType] = useState<"passport" | "id_card">("passport");
   const [front, setFront] = useState<FilePreview | null>(null);
@@ -298,13 +299,11 @@ export default function VerificationWizard({ onComplete, onClose }: WizardProps)
 
     try {
       const res = await merchantApi.startVerification(form);
-      // Check if backend returned declined status (even on 200)
       const data = res.data;
       setResult(data);
       setStep("result");
       onComplete(data);
     } catch (err: any) {
-      // Backend returns 400 for Declined status, extract the message
       const msg = err?.response?.data?.error || err?.response?.data?.detail ||
         err?.response?.data?.message || "Verification failed. Please try again.";
       setResult({ status: "Declined", message: msg });
@@ -315,23 +314,64 @@ export default function VerificationWizard({ onComplete, onClose }: WizardProps)
 
   const totalSteps = docType === "passport" ? 4 : 5;
 
+  const containerStyle: React.CSSProperties = fullPage ? {
+    width: "100%",
+    maxWidth: "100%",
+    padding: "24px",
+    borderRadius: 0,
+    maxHeight: "100vh",
+    boxShadow: "none",
+  } : {
+    background: "var(--surface-950,#fff)",
+    color: "var(--text-primary,#111)",
+    borderRadius: 20,
+    padding: "32px 28px",
+    width: "100%",
+    maxWidth: 480,
+    maxHeight: "90vh",
+    overflowY: "auto",
+    boxShadow: "0 24px 80px rgba(0,0,0,0.3)",
+    position: "relative",
+  };
+
+  const overlayStyle: React.CSSProperties = fullPage ? {
+    position: "relative",
+    inset: "auto",
+    zIndex: "auto",
+    background: "transparent",
+    backdropFilter: "none",
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    padding: 0,
+  } : {
+    position: "fixed",
+    inset: 0,
+    zIndex: 1000,
+    background: "rgba(0,0,0,0.65)",
+    backdropFilter: "blur(4px)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  };
+
   return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 1000,
-      background: "rgba(0,0,0,0.65)", backdropFilter: "blur(4px)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
-    }}>
-      <div style={{
-        background: "var(--surface-950,#fff)", color: "var(--text-primary,#111)",
-        borderRadius: 20, padding: "32px 28px", width: "100%", maxWidth: 480,
-        maxHeight: "90vh", overflowY: "auto",
-        boxShadow: "0 24px 80px rgba(0,0,0,0.3)", position: "relative",
-      }}>
-        {step !== "processing" && (
+    <div style={overlayStyle}>
+      <div style={{ ...containerStyle, background: fullPage ? "transparent" : containerStyle.background }}>
+        {step !== "processing" && !fullPage && (
           <button onClick={onClose} style={{
             position: "absolute", top: 16, right: 16, background: "none", border: "none",
             cursor: "pointer", fontSize: 20, color: "var(--text-secondary)", lineHeight: 1,
           }}>✕</button>
+        )}
+
+        {step !== "processing" && fullPage && (
+          <button onClick={onClose} style={{
+            position: "absolute", top: 20, left: 20, background: "none", border: "none",
+            cursor: "pointer", fontSize: 20, color: "var(--text-secondary)", lineHeight: 1,
+            zIndex: 10,
+          }}>← Back</button>
         )}
 
         {/* ── INTRO ──────────────────────────────────────────── */}

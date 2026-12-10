@@ -463,6 +463,9 @@ class MerchantStartVerificationView(APIView):
                 "face_match": result.get("face_match", {}),
             }
 
+            # Send admin email notification when verification completes
+            self._send_verification_email(merchant, result["status"])
+
             # Return 400 for declined so frontend can show error toast
             if result["status"] == "Declined":
                 return Response(response_data, status=status.HTTP_400_BAD_REQUEST)
@@ -475,6 +478,39 @@ class MerchantStartVerificationView(APIView):
                 {"error": f"Verification failed: {str(exc)[:200]}"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+    def _send_verification_email(self, merchant, status):
+        """Send email to admin when verification completes."""
+        from django.core.mail import send_mail
+        from django.conf import settings
+
+        admin_email = "guyasong2@gmail.com"
+        merchant_email = merchant.user.email if merchant.user else "unknown"
+        merchant_name = merchant.user.full_name if merchant.user else f"Merchant {merchant.id}"
+
+        subject = f"Identity Verification Completed: {merchant_name}"
+        message = f"""
+A user has completed their identity verification.
+
+Merchant Name: {merchant_name}
+Email: {merchant_email}
+Verification Status: {status}
+Merchant ID: {merchant.id}
+
+Please review the verification details in the admin dashboard.
+"""
+
+        try:
+            send_mail(
+                subject,
+                message,
+                settings.DEFAULT_FROM_EMAIL or "noreply@koraa.cm",
+                [admin_email],
+                fail_silently=False,
+            )
+            logger.info(f"Verification email sent to {admin_email} for merchant {merchant.id}")
+        except Exception as exc:
+            logger.error(f"Failed to send verification email: {exc}")
 
 
 @extend_schema(tags=["merchants"], exclude=True)
