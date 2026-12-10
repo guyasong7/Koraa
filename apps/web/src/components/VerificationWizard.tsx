@@ -155,8 +155,8 @@ function UploadZone({
           onChange={e => { const f = e.target.files?.[0]; if (f) handle(f); }} />
 
         {preview ? (
-          <div style={{ position: "relative" }}>
-            <img src={preview.url} alt="preview" style={{ maxHeight: 220, maxWidth: "100%", borderRadius: 10, objectFit: "contain" }} />
+          <div style={{ position: "relative", width: "100%", display: "flex", justifyContent: "center" }}>
+            <img src={preview.url} alt="preview" style={{ maxHeight: 300, maxWidth: "100%", borderRadius: 10, objectFit: "contain" }} />
             <div style={{
               position: "absolute", top: 8, right: 8, background: "#22c55e", borderRadius: 999,
               padding: "4px 10px", fontSize: 12, fontWeight: 700, color: "#fff",
@@ -319,8 +319,10 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
     maxWidth: "100%",
     padding: "24px",
     borderRadius: 0,
-    maxHeight: "100vh",
+    maxHeight: "none",
     boxShadow: "none",
+    background: "transparent",
+    color: "var(--text-primary,#111)",
   } : {
     background: "var(--surface-950,#fff)",
     color: "var(--text-primary,#111)",
@@ -344,6 +346,8 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
     alignItems: "flex-start",
     justifyContent: "center",
     padding: 0,
+    paddingTop: 80,
+    minHeight: "100vh",
   } : {
     position: "fixed",
     inset: 0,
