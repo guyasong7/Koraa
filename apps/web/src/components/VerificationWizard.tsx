@@ -1,12 +1,12 @@
 "use client";
 /**
- * VerificationWizard — hosted identity verification via Idswyft.
+ * VerificationWizard — hosted identity verification for Koraa.
  *
  * Flow:
  *   intro → start session (POST /merchants/identity/verify/) → redirect to
- *   Idswyft's hosted verification page → return to /dashboard/verify with
+ *   Koraa's hosted verification page → return to /dashboard/verify with
  *   verification_id/status/user_id → poll GET /merchants/identity/ (the
- *   backend polls Idswyft) → result screen.
+ *   backend tracks the verification) → result screen.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { merchantApi } from "@/lib/api";
@@ -96,8 +96,8 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
     setReadyToCheck(true);
   }, []);
 
-  // Fetch/poll identity status. The backend polls Idswyft whenever an Idswyft
-  // verification is active, so this endpoint is the source of truth.
+  // Fetch/poll identity status. The backend tracks any active identity
+  // verification, so this endpoint is the source of truth.
   useEffect(() => {
     if (!readyToCheck) return;
 
@@ -310,8 +310,8 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
               </div>
               <h2 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 800 }}>Verify your identity</h2>
               <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.6 }}>
-                You'll be taken to our secure verification partner to scan your ID and take a quick
-                selfie. It takes about 2 minutes.
+                You'll continue to Koraa's secure identity verification to scan your ID and take a
+                quick selfie. It takes about 2 minutes.
               </p>
             </div>
 
@@ -348,7 +348,7 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
               display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
             }}>
               <IconLock size={14} color="var(--text-secondary)" />
-              Your ID is processed securely by our verification partner.
+              Your ID is processed securely by Koraa.
             </p>
           </>
         )}
@@ -363,7 +363,7 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
               Opening secure verification…
             </h3>
             <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.6 }}>
-              You're being redirected to our verification partner.
+              Redirecting you to Koraa's secure verification page.
               <br />Please don't close this page.
             </p>
           </div>
@@ -381,7 +381,7 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
             <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.6 }}>
               {timedOut
                 ? "This is taking a little longer than expected. You can check again now or view your status later in Settings."
-                : "Confirming your result with our verification partner. This usually takes just a few seconds."}
+                : "Confirming your result with Koraa. This usually takes just a few seconds."}
             </p>
             {timedOut && (
               <div style={{ display: "flex", gap: 10, marginTop: 24, justifyContent: "center" }}>

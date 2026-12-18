@@ -735,7 +735,7 @@ function IdentityTab() {
           <div>
             <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700 }}>Identity Verification</h3>
             <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)" }}>
-              Verify your identity securely through our verification partner. The process takes about 2 minutes.
+              Verify your identity securely with Koraa. The process takes about 2 minutes.
             </p>
           </div>
           {identityData?.id_document_verified && (
