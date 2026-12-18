@@ -1,7 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
-import { merchantApi } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import dynamic from "next/dynamic";
 
@@ -12,23 +11,23 @@ export default function VerifyPage() {
   const { user, fetchMe } = useAuthStore();
 
   const handleComplete = async (data: any) => {
-    // Refresh identity status
+    // Refresh the auth store so the verified badge updates.
     try {
-      const updated = await merchantApi.getIdentity();
       await fetchMe();
-
-      if (data.status === "Approved") {
-        toast.success("Identity verified successfully! ✓");
-        setTimeout(() => router.push("/dashboard/settings?tab=identity"), 1500);
-      } else if (data.status === "In Review") {
-        toast("Your documents are under review. We'll notify you shortly.", { icon: "🔎" });
-        setTimeout(() => router.push("/dashboard/settings?tab=identity"), 1500);
-      } else if (data.status === "Declined") {
-        toast.error(data.message || "Verification failed. Please try again.");
-      }
     } catch (err) {
-      console.error("Failed to refresh identity:", err);
-      toast.error("Failed to complete verification");
+      console.error("Failed to refresh user:", err);
+    }
+
+    const verificationStatus = data?.verification_status;
+
+    if (verificationStatus === "Approved") {
+      toast.success("Identity verified successfully! ✓");
+      setTimeout(() => router.push("/dashboard/settings?tab=identity"), 1500);
+    } else if (verificationStatus === "In Review") {
+      toast("Your documents are under review. We'll notify you shortly.", { icon: "🔎" });
+      setTimeout(() => router.push("/dashboard/settings?tab=identity"), 1500);
+    } else if (verificationStatus === "Declined" || verificationStatus === "Refused") {
+      toast.error("Verification failed. Review the feedback and try again.");
     }
   };
 

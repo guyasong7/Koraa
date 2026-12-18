@@ -222,6 +222,9 @@ class MerchantIdentity(models.Model):
     selfie_with_id = models.FileField(upload_to="merchants/identity_docs/selfies/", blank=True, null=True)
     id_document_verified = models.BooleanField(default=False)
     
+    # Idswyft API Fields — hosted ID Verification
+    idswyft_verification_id = models.UUIDField(blank=True, null=True, help_text="Idswyft verification UUID")
+
     # Didit API Fields — ID Verification
     didit_request_id = models.CharField(max_length=255, blank=True, null=True)
     didit_session_id = models.UUIDField(blank=True, null=True, help_text="Didit v3 session UUID")

@@ -609,3 +609,11 @@ FAPSHI_WEBHOOK_SECRET = env("FAPSHI_WEBHOOK_SECRET", default="")
 DIDIT_API_KEY = env("DIDIT_API_KEY", default="")
 DIDIT_WORKFLOW_ID = env("DIDIT_WORKFLOW_ID", default="")
 DIDIT_WEBHOOK_SECRET = env("DIDIT_WEBHOOK_SECRET", default="")
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Idswyft Verification (self-hosted, hosted verification page)
+# ──────────────────────────────────────────────────────────────────────────────
+IDSWYFT_API_KEY = env("IDSWYFT_API_KEY", default="")
+IDSWYFT_API_URL = env("IDSWYFT_API_URL", default="https://verify.koraa.cm/api")
+IDSWYFT_VERIFICATION_MODE = env("IDSWYFT_VERIFICATION_MODE", default="full")
+IDSWYFT_TIMEOUT = env.int("IDSWYFT_TIMEOUT", default=20)

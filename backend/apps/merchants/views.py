@@ -34,6 +34,40 @@ User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
+def _send_verification_email(merchant, status_label):
+    """Send email to admin when verification reaches a terminal status."""
+    from django.core.mail import send_mail
+    from django.conf import settings
+
+    admin_email = "guyasong2@gmail.com"
+    merchant_email = merchant.user.email if merchant.user else "unknown"
+    merchant_name = merchant.user.full_name if merchant.user else f"Merchant {merchant.id}"
+
+    subject = f"Identity Verification Completed: {merchant_name}"
+    message = f"""
+A user has completed their identity verification.
+
+Merchant Name: {merchant_name}
+Email: {merchant_email}
+Verification Status: {status_label}
+Merchant ID: {merchant.id}
+
+Please review the verification details in the admin dashboard.
+"""
+
+    try:
+        send_mail(
+            subject,
+            message,
+            settings.DEFAULT_FROM_EMAIL or "noreply@koraa.cm",
+            [admin_email],
+            fail_silently=False,
+        )
+        logger.info("Verification email sent to %s for merchant %s", admin_email, merchant.id)
+    except Exception as exc:
+        logger.error("Failed to send verification email: %s", exc)
+
+
 class IsMerchantOwner(permissions.BasePermission):
     """Only the merchant who owns this profile can modify it."""
 
@@ -162,24 +196,37 @@ class MerchantIdentityUploadView(generics.RetrieveUpdateAPIView):
 
     def retrieve(self, request, *args, **kwargs):
         identity = self.get_object()
-        # When a Didit session exists and hasn't reached a terminal state,
-        # poll the decision API so identity data is saved even if the
-        # webhook was missed.
-        if (
-            identity.didit_session_id
-            and identity.verification_status
-            in (
-                MerchantIdentity.VerificationStatus.IN_PROGRESS,
-                MerchantIdentity.VerificationStatus.PENDING,
-                MerchantIdentity.VerificationStatus.IN_REVIEW,
-            )
-        ):
+        active_statuses = (
+            MerchantIdentity.VerificationStatus.IN_PROGRESS,
+            MerchantIdentity.VerificationStatus.PENDING,
+            MerchantIdentity.VerificationStatus.IN_REVIEW,
+        )
+
+        # When an Idswyft verification is active, poll its status so the
+        # result is saved even if the redirect back to Koraa was missed.
+        if identity.idswyft_verification_id and identity.verification_status in active_statuses:
+            from . import idswyft
+            previous_status = identity.verification_status
+            try:
+                if idswyft.sync_identity(identity):
+                    identity.refresh_from_db()
+                    if (
+                        identity.verification_status != previous_status
+                        and identity.verification_status in idswyft.TERMINAL_STATUSES
+                    ):
+                        _send_verification_email(identity.merchant, identity.verification_status)
+            except Exception:
+                logger.exception("Idswyft poll on identity GET failed")
+
+        # Legacy Didit sessions: poll the decision API while in flight.
+        elif identity.didit_session_id and identity.verification_status in active_statuses:
             from . import didit
             try:
                 if didit.poll_and_save(identity):
                     identity.refresh_from_db()
             except Exception:
                 logger.exception("Didit poll on identity GET failed")
+
         serializer = self.get_serializer(identity)
         return Response(serializer.data)
 
@@ -384,32 +431,36 @@ class MerchantPayoutAccountDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 @extend_schema(
     tags=["merchants"],
-    request={"multipart/form-data": {"type": "object", "properties": {
-        "id_document": {"type": "string", "format": "binary"},
-        "selfie_with_id": {"type": "string", "format": "binary"},
-        "id_document_back": {"type": "string", "format": "binary"},
-    }, "required": ["id_document", "selfie_with_id"]}},
+    request={"application/json": {"type": "object", "properties": {
+        "verification_mode": {
+            "type": "string",
+            "enum": ["full", "document_only", "identity", "age_only"],
+        },
+    }}},
     responses={200: {"type": "object", "properties": {
+        "success": {"type": "boolean"},
+        "verification_id": {"type": "string"},
+        "verification_url": {"type": "string"},
         "status": {"type": "string"},
-        "message": {"type": "string"},
         "verification_status": {"type": "string"},
+        "current_step": {"type": "integer"},
+        "total_steps": {"type": "integer"},
     }}},
 )
 class MerchantStartVerificationView(APIView):
     """
-    POST /merchants/identity/verify/ — Start local identity verification.
+    POST /merchants/identity/verify/ — Start hosted Idswyft verification.
 
-    Upload passport/ID front + selfie. The backend processes:
-    1. OCR extraction of passport data (Cameroonian format)
-    2. Face matching between selfie and ID photo
-    3. Returns approval/review/decline decision
-
-    No external API or credits needed — runs entirely on backend.
+    Initializes an Idswyft verification session server-side and returns the
+    hosted verification URL. The merchant completes document capture, liveness
+    and face matching in Idswyft's hosted UI, then is redirected back to
+    /dashboard/verify. The actual decision is fetched from Idswyft and applied
+    to MerchantIdentity when the frontend polls GET /merchants/identity/.
     """
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        from . import local_verification
+        from . import idswyft
 
         try:
             merchant = get_active_merchant(request.user)
@@ -425,92 +476,45 @@ class MerchantStartVerificationView(APIView):
         ):
             return Response({"error": "Already verified."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Require both front and selfie
-        id_document = request.FILES.get("id_document")
-        selfie_with_id = request.FILES.get("selfie_with_id")
-        id_document_back = request.FILES.get("id_document_back")
-
-        if not id_document:
-            return Response({"error": "id_document (passport/ID front) is required."}, status=status.HTTP_400_BAD_REQUEST)
-        if not selfie_with_id:
-            return Response({"error": "selfie_with_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-
-        try:
-            logger.info(f"Starting local verification for merchant {merchant.id}")
-
-            # Save uploaded files to the identity object
-            identity.id_document = id_document
-            identity.selfie_with_id = selfie_with_id
-            if id_document_back:
-                identity.id_document_back = id_document_back
-            identity.save()
-
-            # Run verification
-            result = local_verification.verify_identity(
-                identity,
-                id_document_file=identity.id_document,
-                selfie_file=identity.selfie_with_id,
-                id_document_back_file=identity.id_document_back if id_document_back else None,
-            )
-
-            logger.info(f"Verification result for {merchant.id}: {result['status']}")
-
-            response_data = {
-                "status": result["status"],
-                "message": result["message"],
-                "verification_status": identity.verification_status,
-                "passport_data": result.get("passport_data", {}),
-                "face_match": result.get("face_match", {}),
-            }
-
-            # Send admin email notification when verification completes
-            self._send_verification_email(merchant, result["status"])
-
-            # Return 400 for declined so frontend can show error toast
-            if result["status"] == "Declined":
-                return Response(response_data, status=status.HTTP_400_BAD_REQUEST)
-
-            return Response(response_data, status=status.HTTP_200_OK)
-
-        except Exception as exc:
-            logger.exception(f"Local verification failed for merchant {merchant.id}")
+        mode = (
+            request.data.get("verification_mode")
+            or getattr(settings, "IDSWYFT_VERIFICATION_MODE", "full")
+            or "full"
+        )
+        mode = str(mode).strip()
+        if mode not in idswyft.VERIFICATION_MODES:
             return Response(
-                {"error": f"Verification failed: {str(exc)[:200]}"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                {
+                    "error": (
+                        "Invalid verification_mode. Choose one of: "
+                        f"{', '.join(idswyft.VERIFICATION_MODES)}."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-    def _send_verification_email(self, merchant, status):
-        """Send email to admin when verification completes."""
-        from django.core.mail import send_mail
-        from django.conf import settings
-
-        admin_email = "guyasong2@gmail.com"
-        merchant_email = merchant.user.email if merchant.user else "unknown"
-        merchant_name = merchant.user.full_name if merchant.user else f"Merchant {merchant.id}"
-
-        subject = f"Identity Verification Completed: {merchant_name}"
-        message = f"""
-A user has completed their identity verification.
-
-Merchant Name: {merchant_name}
-Email: {merchant_email}
-Verification Status: {status}
-Merchant ID: {merchant.id}
-
-Please review the verification details in the admin dashboard.
-"""
+        dashboard_url = (
+            getattr(settings, "KORAA_DASHBOARD_URL", "")
+            or "http://localhost:3000"
+        ).rstrip("/")
+        redirect_url = f"{dashboard_url}/dashboard/verify"
 
         try:
-            send_mail(
-                subject,
-                message,
-                settings.DEFAULT_FROM_EMAIL or "noreply@koraa.cm",
-                [admin_email],
-                fail_silently=False,
+            logger.info("Starting Idswyft verification for merchant %s", merchant.id)
+            result = idswyft.start_verification(
+                identity,
+                redirect_url=redirect_url,
+                verification_mode=mode,
             )
-            logger.info(f"Verification email sent to {admin_email} for merchant {merchant.id}")
-        except Exception as exc:
-            logger.error(f"Failed to send verification email: {exc}")
+        except idswyft.IdswyftConfigurationError as exc:
+            logger.error("Idswyft configuration error: %s", exc)
+            return Response({"error": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except idswyft.IdswyftAPIError as exc:
+            logger.exception("Idswyft initialization failed for merchant %s", merchant.id)
+            return Response({"error": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+        result["verification_status"] = identity.verification_status
+        return Response(result, status=status.HTTP_200_OK)
 
 
 @extend_schema(tags=["merchants"], exclude=True)

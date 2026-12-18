@@ -87,14 +87,16 @@ export const merchantApi = {
   getStats: () => api.get("/merchants/stats/"),
   uploadIdentity: (data: FormData) => api.patch("/merchants/identity/", data),
   getIdentity: () => api.get("/merchants/identity/"),
-  startVerification: (formData?: FormData) =>
-    formData
-      ? api.post<{ status: string; message: string; passport_data: any; face_match: any; warnings: any[] }>(
-          "/merchants/identity/verify/",
-          formData
-          // No Content-Type override — axios sets multipart/form-data with correct boundary automatically
-        )
-      : api.post<{ session_id: string; verification_url: string; status: string }>("/merchants/identity/verify/"),
+  startVerification: (payload?: { verification_mode?: string }) =>
+    api.post<{
+      success: boolean;
+      verification_id: string;
+      verification_url: string;
+      status: string;
+      verification_status: string;
+      current_step?: number;
+      total_steps?: number;
+    }>("/merchants/identity/verify/", payload ?? {}),
   /** Send a 6-digit OTP via Camoo SMS to the given E.164 number. */
   sendPhoneOTP: (phone: string) =>
     api.post<{ message: string }>("/merchants/phone/send-otp/", { phone }),
