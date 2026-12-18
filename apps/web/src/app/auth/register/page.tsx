@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
+import { authApi } from "@/lib/api";
 import KoraaLogo from "@/components/KoraaLogo";
 import { MtnLogo } from "@/components/RailLogos";
 import { toast } from "@/lib/toast";
@@ -57,6 +58,15 @@ function RegisterContent() {
       useAuthStore.setState({ isLoading: true });
       const idToken = await registerWithEmail(form.email, form.password, form.full_name);
       await socialLogin("firebase", idToken, form.full_name, refCode || undefined);
+
+      // The Firebase client created the account; now let the Koraa backend
+      // send the verification link from noreply@koraa.cm via Resend. A mail
+      // failure must not undo a registration that already succeeded.
+      try {
+        await authApi.requestOTP(form.email.trim());
+      } catch {
+        toast.error("Account created, but the verification email could not be sent. Resend it from Settings.");
+      }
 
       const user = useAuthStore.getState().user;
       if (user && !user.has_merchant) {

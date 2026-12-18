@@ -476,11 +476,21 @@ EMAIL_PORT = env.int("EMAIL_PORT", default=587)
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+#: Auth / transactional mail and one-time codes (password reset, email
+#: verification). Always noreply@koraa.cm.
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Koraa <noreply@koraa.cm>")
+#: Product and account notifications (orders, invoices, enquiries, plan
+#: lifecycle, KYC updates). Always support@koraa.cm.
 NOTIFICATION_FROM_EMAIL = env(
     "NOTIFICATION_FROM_EMAIL",
     default="Koraa Support <support@koraa.cm>",
 )
+
+# Resend audience — every new signup is added as a contact so product updates
+# and broadcasts can reach users. The API key falls back to the Resend SMTP
+# password in `resend_audience._api_key()` when RESEND_API_KEY is not set.
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
+RESEND_AUDIENCE_ID = env("RESEND_AUDIENCE_ID", default="")
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Koraa Platform settings

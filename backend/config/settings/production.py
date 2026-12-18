@@ -1,9 +1,23 @@
 """Production settings — extends base."""
+from email.utils import parseaddr
+
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa
 
 DEBUG = False
+
+# Sender policy: auth mail/OTP from noreply@koraa.cm, notifications from
+# support@koraa.cm. Refuse to boot production with any other From address so a
+# stale env file cannot quietly send from the wrong identity.
+if parseaddr(DEFAULT_FROM_EMAIL)[1].lower() != "noreply@koraa.cm":  # noqa: F405
+    raise ImproperlyConfigured(
+        "DEFAULT_FROM_EMAIL must use noreply@koraa.cm in production."
+    )
+if parseaddr(NOTIFICATION_FROM_EMAIL)[1].lower() != "support@koraa.cm":  # noqa: F405
+    raise ImproperlyConfigured(
+        "NOTIFICATION_FROM_EMAIL must use support@koraa.cm in production."
+    )
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Security hardening

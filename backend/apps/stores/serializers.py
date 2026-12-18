@@ -168,7 +168,7 @@ class StoreCreateSerializer(serializers.ModelSerializer):
         dashboard_url = settings.KORAA_DASHBOARD_URL.rstrip("/")
         try:
             html = render_to_string("emails/new_store_merchant.html", {
-                "merchant_name": merchant.user.first_name or merchant.user.email,
+                "merchant_name": merchant.user.full_name or merchant.user.email,
                 "store_name": store.name,
                 "dashboard_url": dashboard_url,
             })

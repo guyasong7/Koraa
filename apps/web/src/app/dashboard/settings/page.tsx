@@ -8,10 +8,7 @@ import { authApi, merchantApi, storeApi, teamApi } from "@/lib/api";
 import { ROOT_DOMAIN, storefrontHost } from "@/lib/rootDomain";
 
 import { toast } from "@/lib/toast";
-import {
-  sendVerificationEmail,
-  refreshEmailVerification,
-} from "@/lib/firebase";
+import { refreshEmailVerification } from "@/lib/firebase";
 import { paymentApi } from "@/lib/api";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -426,24 +423,23 @@ function IdentityTab() {
   };
 
   const handleSendVerificationLink = async () => {
+    if (!user?.email) {
+      toast.error("Please log in again to send the verification link.");
+      return;
+    }
     try {
       setLoading(true);
-      // `false` means Firebase no longer holds a session in this browser, which
-      // it can only answer once the SDK has finished restoring one. A Koraa
-      // session outliving its Firebase session is the case this catches.
-      if (!(await sendVerificationEmail())) {
-        toast.error("Please log out and log in again to send the verification link.");
-        return;
-      }
+      await authApi.requestOTP(user.email);
       setOtpSent(true);
       toast.success("Verification link sent! Please check your email.");
       setTimeout(() => setOtpSent(false), 60000); // allow resend after 60s
     } catch (err: any) {
-      if (err.code === "auth/too-many-requests") {
-        toast.error("Too many requests. Please wait a minute before trying again.");
-      } else {
-        toast.error(err.message || "Failed to send verification email.");
-      }
+      const fieldError = err?.response?.data?.email;
+      const message =
+        (Array.isArray(fieldError) ? fieldError[0] : fieldError) ||
+        err?.response?.data?.detail ||
+        err?.message;
+      toast.error(message || "Failed to send verification email.");
     } finally {
       setLoading(false);
     }

@@ -301,11 +301,12 @@ export async function firebaseSignOut(): Promise<void> {
 
 // ── Email/Password Auth ────────────────────────────────────────
 
-// The raw `signInWithEmailAndPassword`, `createUserWithEmailAndPassword`,
-// `sendEmailVerification`, `sendPasswordResetEmail` and `updateProfile` are not
-// re-exported: each one takes the `Auth` or `User` this module no longer hands
-// out. The task-shaped wrappers below take their place. Firebase's error codes
-// pass straight through them, so callers keep matching on `err.code`.
+// The raw `signInWithEmailAndPassword`, `createUserWithEmailAndPassword` and
+// `updateProfile` are not re-exported: each one takes an `Auth` or `User` this
+// module no longer hands out. The task-shaped wrappers below take their place.
+// Firebase's error codes pass straight through them, so callers keep matching
+// on `err.code`. Verification and password-reset emails are sent by the Koraa
+// backend (from noreply@koraa.cm), never by the Firebase client SDK.
 
 /** Signs in with an email and password, returning the Firebase ID token. */
 export async function signInWithEmail(email: string, password: string): Promise<string> {
@@ -315,8 +316,12 @@ export async function signInWithEmail(email: string, password: string): Promise<
 }
 
 /**
- * Creates an account, names it, asks Firebase to send the verification email,
- * and returns the ID token to exchange for a Koraa session.
+ * Creates an account, names it, and returns the ID token to exchange for a
+ * Koraa session.
+ *
+ * The verification email is deliberately not sent here: the backend sends it
+ * through Resend from noreply@koraa.cm with a Koraa-branded action link, so
+ * the Firebase SDK's own verification email never goes out.
  */
 export async function registerWithEmail(
   email: string,
@@ -326,68 +331,7 @@ export async function registerWithEmail(
   const { auth, sdk } = await loadAuth();
   const result = await sdk.createUserWithEmailAndPassword(auth, email, password);
   await sdk.updateProfile(result.user, { displayName: fullName });
-
-  try {
-    await sdk.sendEmailVerification(result.user, actionCodeSettings());
-  } catch {
-    // The account already exists by this point, so a rejection here must not
-    // reject the sign-up. It used to: a rate-limited verification email
-    // reported the whole registration as failed, and the retry it invited came
-    // back "email-already-in-use" — the user locked out of an account that had
-    // been created perfectly well. Settings has a resend button for this.
-  }
-
   return result.user.getIdToken();
-}
-
-/**
- * The custom action URL for Firebase email links.
- *
- * Firebase bakes a redirect URL into every action email it sends. Without a
- * custom one, clicking "Verify email" or "Reset password" takes the user to a
- * generic Firebase-hosted page (koraa-a3ecd.firebaseapp.com) rather than to
- * our own branded handler. Setting `url` here overrides that.
- *
- * The path `/_/auth/action` mirrors Firebase's own convention (it uses `__/auth`
- * for its hosting-side handler) so it is clearly a platform path and not a
- * merchant route. The middleware excludes `/_/` from storefront rewrites.
- *
- * Falls back to the firebaseapp.com default when AUTH_DOMAIN is not set, which
- * is the right behaviour in a misconfigured build: the email still works, just
- * without the branded landing page.
- */
-function actionCodeSettings(): import("firebase/auth").ActionCodeSettings {
-  // KORAA_PUBLIC_FIREBASE_AUTH_DOMAIN is the Firebase project's auth domain,
-  // e.g. "koraa-a3ecd.firebaseapp.com". We use our own domain for the landing
-  // page and only use AUTH_DOMAIN as a guard — if it is absent, something is
-  // already wrong with the Firebase config and we do not need to add to it.
-  const root = process.env.KORAA_PUBLIC_ROOT_DOMAIN || "";
-  const scheme = root.startsWith("localhost") ? "http" : "https";
-  const continueUrl = root
-    ? `${scheme}://${root}/_/auth/action`
-    : "";
-  return { url: continueUrl || "https://koraa.cm/_/auth/action", handleCodeInApp: true };
-}
-
-/** Asks Firebase to email a password-reset link. */
-export async function sendPasswordReset(email: string): Promise<void> {
-  const { auth, sdk } = await loadAuth();
-  await sdk.sendPasswordResetEmail(auth, email, actionCodeSettings());
-}
-
-/**
- * Re-sends the address-verification email to the signed-in user.
- *
- * Answers `false` rather than throwing when Firebase has no session, because
- * that is not an error the user can act on the same way as a rate limit — it
- * means their Firebase session expired while their Koraa one did not, and the
- * fix is to sign in again.
- */
-export async function sendVerificationEmail(): Promise<boolean> {
-  const { user, sdk } = await session();
-  if (!user) return false;
-  await sdk.sendEmailVerification(user, actionCodeSettings());
-  return true;
 }
 
 /**

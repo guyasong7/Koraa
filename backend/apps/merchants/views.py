@@ -59,7 +59,7 @@ Please review the verification details in the admin dashboard.
         send_mail(
             subject,
             message,
-            settings.DEFAULT_FROM_EMAIL or "noreply@koraa.cm",
+            settings.NOTIFICATION_FROM_EMAIL,
             [admin_email],
             fail_silently=False,
         )

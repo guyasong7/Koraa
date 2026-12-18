@@ -13,3 +13,12 @@ rules production actually applies.
 """
 from .development import *  # noqa: F401,F403
 from .base import AUTH_PASSWORD_VALIDATORS  # noqa: F401
+
+# Never let a developer's .env (which may point at Resend SMTP) send real
+# email from a test run. Tests assert against ``django.core.mail.outbox``.
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+
+# Never sync test users into the real Resend audience. Tests that exercise the
+# sync override these settings explicitly and mock the HTTP call.
+RESEND_API_KEY = ""
+RESEND_AUDIENCE_ID = ""

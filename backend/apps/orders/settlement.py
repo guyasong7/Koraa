@@ -384,7 +384,7 @@ def _notify_merchant(order: Order) -> None:
 
     dashboard_url = settings.KORAA_DASHBOARD_URL.rstrip("/")
     order_html = render_to_string("emails/new_order_merchant.html", {
-        "merchant_name": merchant.user.first_name or merchant.user.email,
+        "merchant_name": merchant.user.full_name or merchant.user.email,
         "customer_name": order.customer_name,
         "store_name": order.store.name,
         "amount": order.total_amount,
@@ -396,7 +396,7 @@ def _notify_merchant(order: Order) -> None:
             f"You received a new order from {order.customer_name} "
             f"for {order.total_amount} XAF.\n\nCheck your dashboard for details."
         ),
-        from_email="orders@koraa.cm",
+        from_email=settings.NOTIFICATION_FROM_EMAIL,
         recipient_list=[merchant.user.email],
         fail_silently=True,
         html_message=order_html,
