@@ -28,6 +28,105 @@ interface FilePreview {
 const BRAND = "var(--brand-500, #f97316)";
 const BRAND_LIGHT = "var(--brand-tint, rgba(249,115,22,0.08))";
 
+const MAX_UPLOAD_EDGE = 2048;
+const JPEG_QUALITY = 0.85;
+const SKIP_COMPRESSION_BYTES = 1.5 * 1024 * 1024;
+const MAX_ORIGINAL_BYTES = 10 * 1024 * 1024;
+
+function replaceExtensionWithJpg(name: string): string {
+  if (/\.(jpe?g)$/i.test(name)) return name;
+  const base = name.replace(/\.[^.]+$/, "");
+  return `${base || "document"}.jpg`;
+}
+
+async function decodeImageFile(file: File): Promise<{
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fall through to <img> decoding for browsers/formats it cannot handle.
+    }
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Could not decode image"));
+      image.src = url;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      cleanup: () => URL.revokeObjectURL(url),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
+  }
+}
+
+/**
+ * Phone cameras produce 4-12 MB photos. Downscale and re-encode them in the
+ * browser before upload so submissions stay fast on mobile networks and don't
+ * hit the server's request-body limit. Falls back to the original file when
+ * the browser cannot decode it (e.g. HEIC without a decoder).
+ */
+async function compressImageForUpload(file: File): Promise<File> {
+  if (typeof document === "undefined") return file;
+  if (!file.type.startsWith("image/") || /hei[cf]/i.test(file.type)) return file;
+
+  try {
+    const decoded = await decodeImageFile(file);
+    try {
+      const scale = Math.min(1, MAX_UPLOAD_EDGE / Math.max(decoded.width, decoded.height));
+      if (scale === 1 && file.size <= SKIP_COMPRESSION_BYTES) return file;
+
+      const width = Math.max(1, Math.round(decoded.width * scale));
+      const height = Math.max(1, Math.round(decoded.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+
+      // JPEG has no alpha channel; fill white so transparent PNGs do not turn black.
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(decoded.source, 0, 0, width, height);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
+      );
+      if (!blob) return file;
+      // If re-encoding made an already-small file larger, keep the original.
+      if (blob.size >= file.size && file.size <= MAX_ORIGINAL_BYTES) return file;
+
+      return new File([blob], replaceExtensionWithJpg(file.name), {
+        type: "image/jpeg",
+        lastModified: file.lastModified,
+      });
+    } finally {
+      decoded.cleanup();
+    }
+  } catch {
+    return file;
+  }
+}
+
 // ── SVG Icons ─────────────────────────────────────────────────────────────────
 
 function IconShield({ size = 56, color = BRAND }: { size?: number; color?: string }) {
@@ -302,22 +401,35 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
     setStep("processing");
     setError(null);
 
-    const form = new FormData();
-    form.append("id_document", front.file);
-    form.append("selfie_with_id", selfie.file);
-    if (back) form.append("id_document_back", back.file);
-
     try {
+      // Compress sequentially to keep peak memory low on phones.
+      const frontFile = await compressImageForUpload(front.file);
+      const selfieFile = await compressImageForUpload(selfie.file);
+      const backFile = back ? await compressImageForUpload(back.file) : null;
+
+      const form = new FormData();
+      form.append("id_document", frontFile);
+      form.append("selfie_with_id", selfieFile);
+      if (backFile) form.append("id_document_back", backFile);
+
       const res = await merchantApi.startVerification(form);
       setResult(res.data);
       setStep("result");
       onComplete(res.data);
     } catch (err: any) {
-      const msg =
-        err?.response?.data?.error ||
-        err?.response?.data?.detail ||
-        err?.message ||
-        "Could not submit your documents. Please try again.";
+      const status = err?.response?.status;
+      let msg = err?.response?.data?.error || err?.response?.data?.detail;
+      if (!msg) {
+        if (status === 413) {
+          msg = "Your photos are too large to upload. Please choose smaller images and try again.";
+        } else if (!err?.response && (err?.code === "ERR_NETWORK" || /network error/i.test(err?.message || ""))) {
+          msg = "We couldn't reach Koraa while uploading your documents. Check your internet connection and try again.";
+        } else if (status && status >= 500) {
+          msg = "Our servers are having trouble right now. Please try again in a moment.";
+        } else {
+          msg = err?.message || "Could not submit your documents. Please try again.";
+        }
+      }
       setResult({ status: "Error", message: msg });
       setError(msg);
       setStep("result");
