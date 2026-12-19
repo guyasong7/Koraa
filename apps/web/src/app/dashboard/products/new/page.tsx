@@ -307,7 +307,7 @@ export default function NewProductPage() {
 
   return (
     <>
-      <PageTitle title="New Product — Koraa" />
+      <PageTitle title="New Product | Koraa" />
 
       {/* ── Top bar ── */}
       <div style={{ position: "sticky", top: 0, zIndex: 20, background: "var(--surface-900)", borderBottom: "1px solid var(--border)", padding: "12px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>

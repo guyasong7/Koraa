@@ -2002,7 +2002,7 @@ function SettingsContent() {
 
   return (
     <>
-      <PageTitle title="Settings — Koraa Dashboard" />
+      <PageTitle title="Settings | Koraa Dashboard" />
       <>
 
         <div style={{

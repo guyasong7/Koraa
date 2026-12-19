@@ -99,7 +99,7 @@ export default function StoreDetailPage() {
 
   return (
     <>
-      <PageTitle title={`${store.name} — Koraa Dashboard`} />
+      <PageTitle title={`${store.name} | Koraa Dashboard`} />
 
       <>
         {/* Back */}

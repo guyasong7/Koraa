@@ -156,7 +156,7 @@ export default function DiscountsPage() {
 
   return (
     <>
-      <PageTitle title={`Discount Codes — ${store?.name ?? "Store"} — Koraa`} />
+      <PageTitle title={`Discount Codes | ${store?.name ?? "Store"} | Koraa`} />
 
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         <Link

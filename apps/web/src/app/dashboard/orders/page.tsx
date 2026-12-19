@@ -163,7 +163,7 @@ function OrdersView() {
 
   return (
     <>
-      <PageTitle title="Orders — Koraa" />
+      <PageTitle title="Orders | Koraa" />
 
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
         <StoreBackLink />

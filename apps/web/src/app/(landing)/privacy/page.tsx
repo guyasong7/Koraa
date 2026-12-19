@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Koraa",
+  title: "Privacy Policy | Koraa",
   description:
     "How Koraa collects, uses and protects the personal data of merchants and their customers.",
 };

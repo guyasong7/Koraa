@@ -69,7 +69,7 @@ export default function StoreTemplatesPage() {
 
   return (
     <>
-      <PageTitle title={`Templates — ${store.name} — Koraa Dashboard`} />
+      <PageTitle title={`Templates | ${store.name} | Koraa Dashboard`} />
 
       <div className="sf-container" style={{ padding: "clamp(16px, 4vw, 32px)", maxWidth: 1200, margin: "0 auto" }}>
         {/* Back */}

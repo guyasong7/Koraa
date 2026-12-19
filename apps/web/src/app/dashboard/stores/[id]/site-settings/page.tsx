@@ -174,7 +174,7 @@ export default function SiteSettingsPage() {
 
   return (
     <>
-      <PageTitle title={`Site settings — ${data?.store.name ?? "Store"} — Koraa`} />
+      <PageTitle title={`Site settings | ${data?.store.name ?? "Store"} | Koraa`} />
 
       <div style={{ maxWidth: 1080, margin: "0 auto" }} className="site-settings-outer">
         <Link href={`/dashboard/stores/${id}`} style={backLink}>

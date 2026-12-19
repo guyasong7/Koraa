@@ -78,7 +78,7 @@ export default function ProductsPage() {
 
   return (
     <>
-      <PageTitle title="Products — Koraa" />
+      <PageTitle title="Products | Koraa" />
       
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
         <StoreBackLink />

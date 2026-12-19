@@ -467,7 +467,7 @@ export default function StoresPage() {
           the `<Head>`. It never reached the document either, and nothing would
           have read it if it had: this route is behind auth, so no crawler ever
           sees it and no link preview is ever generated from it. */}
-      <PageTitle title="Stores — Koraa Dashboard" />
+      <PageTitle title="Stores | Koraa Dashboard" />
 
       <div className="sf-container" style={{ padding: "clamp(16px, 4vw, 32px)", maxWidth: 960, margin: "0 auto" }}>
         {/* Header */}

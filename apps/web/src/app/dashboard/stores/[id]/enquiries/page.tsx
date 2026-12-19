@@ -99,7 +99,7 @@ export default function EnquiriesPage() {
 
   return (
     <>
-      <PageTitle title={`Enquiries — ${store?.name ?? "Store"} — Koraa`} />
+      <PageTitle title={`Enquiries | ${store?.name ?? "Store"} | Koraa`} />
 
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         <Link

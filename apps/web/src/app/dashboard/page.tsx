@@ -115,7 +115,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageTitle title="Dashboard — Koraa" />
+      <PageTitle title="Dashboard | Koraa" />
 
       <div className="overview-shell">
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Koraa",
+  title: "Terms of Service | Koraa",
   description:
     "The terms that govern your use of the Koraa commerce platform, including merchant responsibilities, billing, and acceptable use.",
 };

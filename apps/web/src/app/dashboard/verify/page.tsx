@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
 import { toast } from "@/lib/toast";
+import PageTitle from "@/components/PageTitle";
 import dynamic from "next/dynamic";
 
 const VerificationWizard = dynamic(() => import("@/components/VerificationWizard"), { ssr: false });
@@ -44,6 +45,7 @@ export default function VerifyPage() {
       justifyContent: "center",
       padding: 16,
     }}>
+      <PageTitle title="Verify Identity | Koraa" />
       <VerificationWizard
         onComplete={handleComplete}
         onClose={handleClose}

@@ -102,7 +102,7 @@ export default function TemplateDetailPage() {
 
   return (
     <>
-      <PageTitle title={`${template.name} — Templates — Koraa Dashboard`} />
+      <PageTitle title={`${template.name} | Templates | Koraa Dashboard`} />
 
       <div className="sf-container" style={{ padding: "clamp(16px, 4vw, 32px)", maxWidth: 1400, margin: "0 auto" }}>
         {/* Back */}

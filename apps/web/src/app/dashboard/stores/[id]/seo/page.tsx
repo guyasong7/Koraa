@@ -103,7 +103,7 @@ export default function StoreSeoPage() {
 
   return (
     <>
-      <PageTitle title={`SEO — ${store?.name ?? "Store"} — Koraa`} />
+      <PageTitle title={`SEO | ${store?.name ?? "Store"} | Koraa`} />
 
       <div style={{ maxWidth: 980, margin: "0 auto" }}>
         <Link

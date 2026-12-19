@@ -15,7 +15,7 @@ export default function CustomersPage() {
 
   return (
     <>
-      <PageTitle title="Customers — Koraa" />
+      <PageTitle title="Customers | Koraa" />
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
         <div
           style={{

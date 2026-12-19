@@ -423,7 +423,7 @@ function AnalyticsView() {
 
   return (
     <>
-      <PageTitle title="Analytics — Koraa" />
+      <PageTitle title="Analytics | Koraa" />
 
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
         <StoreBackLink />

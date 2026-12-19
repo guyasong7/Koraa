@@ -333,7 +333,7 @@ export default function EditProductPage() {
 
   return (
     <>
-      <PageTitle title="Edit Product — Koraa" />
+      <PageTitle title="Edit Product | Koraa" />
 
       <div style={{ position: "sticky", top: 0, zIndex: 20, background: "var(--surface-900)", borderBottom: "1px solid var(--border)", padding: "12px 24px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>

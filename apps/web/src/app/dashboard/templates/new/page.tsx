@@ -86,7 +86,7 @@ export default function NewTemplatePage() {
 
   return (
     <>
-      <PageTitle title="Submit Template — Koraa Dashboard" />
+      <PageTitle title="Submit Template | Koraa Dashboard" />
 
       <div className="sf-container" style={{ padding: "clamp(16px, 4vw, 32px)", maxWidth: 900, margin: "0 auto" }}>
         <Link
