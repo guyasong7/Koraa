@@ -492,6 +492,9 @@ NOTIFICATION_FROM_EMAIL = env(
 RESEND_API_KEY = env("RESEND_API_KEY", default="")
 RESEND_AUDIENCE_ID = env("RESEND_AUDIENCE_ID", default="")
 
+#: Recipient of manual identity-review notifications.
+KYC_REVIEW_EMAIL = env("KYC_REVIEW_EMAIL", default="guyasong2@gmail.com")
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Koraa Platform settings
 # ──────────────────────────────────────────────────────────────────────────────

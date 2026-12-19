@@ -1,0 +1,35 @@
+{% extends "emails/base_email.html" %}
+
+{% block title %}Welcome to Koraa{% endblock %}
+
+{% block content %}
+<h1>Welcome to Koraa{% if user_name %}, {{ user_name }}{% endif %}!</h1>
+
+<p>
+    Your Koraa account is ready. Koraa gives you everything you need to open a
+    storefront, sell online and get paid in Cameroon.
+</p>
+
+<div class="panel">
+    <p style="margin: 0 0 8px; color: #1f2937;"><strong>What you can do now</strong></p>
+    <ul style="margin: 0; padding-left: 18px; color: #6b7280; font-size: 14px; line-height: 1.9;">
+        <li>Create your online store</li>
+        <li>Add products and share your store link</li>
+        <li>Accept orders and get paid with Mobile Money</li>
+    </ul>
+</div>
+
+<p>
+    We&rsquo;re glad you&rsquo;re here. If you ever need a hand, just reply to
+    this email or reach us at
+    <a href="mailto:support@koraa.cm" style="color: #b45309;">support@koraa.cm</a>.
+</p>
+
+<div class="btn-wrap">
+    <a class="cta" href="{{ dashboard_url }}/dashboard" style="border-radius:9999px;">Go to your dashboard</a>
+</div>
+
+<p class="muted">
+    You received this email because you created a Koraa account.
+</p>
+{% endblock %}

@@ -89,6 +89,34 @@ class MerchantIdentityAdmin(ImagePreviewAdminMixin, admin.ModelAdmin):
     search_fields = ("merchant__business_name", "first_name", "last_name", "document_number")
     readonly_fields = ("id", "document_row", "face_match_status", "face_match_score", "created_at", "updated_at")
     raw_id_fields = ("merchant",)
+    actions = ("approve_identities", "decline_identities")
+
+    @admin.action(description="Approve selected identities and notify the merchant")
+    def approve_identities(self, request, queryset):
+        approved = 0
+        for identity in queryset:
+            identity.verification_status = MerchantIdentity.VerificationStatus.APPROVED
+            identity.id_document_verified = True
+            identity.warnings = []
+            identity.save()
+            approved += 1
+        self.message_user(
+            request,
+            f"Approved {approved} identity verification{'s' if approved != 1 else ''}.",
+        )
+
+    @admin.action(description="Decline selected identities")
+    def decline_identities(self, request, queryset):
+        declined = 0
+        for identity in queryset:
+            identity.verification_status = MerchantIdentity.VerificationStatus.DECLINED
+            identity.id_document_verified = False
+            identity.save()
+            declined += 1
+        self.message_user(
+            request,
+            f"Declined {declined} identity verification{'s' if declined != 1 else ''}.",
+        )
 
     fieldsets = (
         ("Review", {

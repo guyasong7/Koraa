@@ -87,7 +87,7 @@ and at 560px a three-column table with a name in it wraps every row.
 
 {% if not is_paid and order.payment_link %}
 <p style="text-align: center; margin: 28px 0;">
-    <a class="cta" href="{{ order.payment_link }}">Complete payment</a>
+    <a class="cta" style="border-radius:9999px;" href="{{ order.payment_link }}">Complete payment</a>
 </p>
 {% endif %}
 

@@ -11,10 +11,13 @@ Design:
 - Subscription tier tracked here (free → starter → pro → enterprise)
 """
 
+import logging
 import uuid
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+logger = logging.getLogger(__name__)
 
 
 class Merchant(models.Model):
@@ -255,18 +258,27 @@ class MerchantIdentity(models.Model):
             except MerchantIdentity.DoesNotExist:
                 pass
 
-        # Sync booleans from verification_status
-        if self.verification_status in (self.VerificationStatus.APPROVED, self.VerificationStatus.VERIFIED):
+        approved = (self.VerificationStatus.APPROVED, self.VerificationStatus.VERIFIED)
+        declined = (self.VerificationStatus.DECLINED, self.VerificationStatus.REFUSED)
+
+        # Keep the status and the manual-approval boolean in sync. When both
+        # disagree, an explicit status choice wins; otherwise ticking the
+        # verified checkbox promotes the identity to Approved.
+        if self.verification_status in approved:
             self.id_document_verified = True
             self.warnings = []
-        elif self.verification_status in (self.VerificationStatus.DECLINED, self.VerificationStatus.REFUSED):
+        elif self.verification_status in declined:
             self.id_document_verified = False
             if not self.warnings:
                 self.warnings = [{"message": "Identity verification was declined. Please try again."}]
+        elif self.id_document_verified:
+            self.verification_status = self.VerificationStatus.APPROVED
+            self.warnings = []
 
         super().save(*args, **kwargs)
 
-        # Trigger notification and update merchant if newly verified
+        # Trigger notification, approval email and merchant activation when
+        # the identity becomes verified.
         if not old_verified and self.id_document_verified:
             from apps.notifications.models import Notification
             Notification.objects.create(
@@ -278,6 +290,14 @@ class MerchantIdentity(models.Model):
             if not self.merchant.is_verified:
                 self.merchant.is_verified = True
                 self.merchant.save(update_fields=["is_verified"])
+            try:
+                from .emails import send_verification_approved_email
+                send_verification_approved_email(self)
+            except Exception:
+                logger.exception(
+                    "Could not send identity approval email for merchant %s",
+                    self.merchant_id,
+                )
 
 class MerchantStaff(models.Model):
     """

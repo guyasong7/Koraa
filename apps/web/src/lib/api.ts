@@ -87,13 +87,14 @@ export const merchantApi = {
   getStats: () => api.get("/merchants/stats/"),
   uploadIdentity: (data: FormData) => api.patch("/merchants/identity/", data),
   getIdentity: () => api.get("/merchants/identity/"),
-  startVerification: (payload?: { verification_mode?: string }) =>
+  startVerification: (payload?: FormData | { verification_mode?: string }) =>
     api.post<{
-      success: boolean;
-      verification_id: string;
-      verification_url: string;
+      success?: boolean;
+      verification_id?: string;
+      verification_url?: string;
       status: string;
       verification_status: string;
+      message?: string;
       current_step?: number;
       total_steps?: number;
     }>("/merchants/identity/verify/", payload ?? {}),

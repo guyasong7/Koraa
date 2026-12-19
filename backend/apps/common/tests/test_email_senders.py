@@ -95,9 +95,14 @@ class TestAuthEmailSenders:
             format="json",
         )
         assert response.status_code == 201
-        assert len(mail.outbox) == 1
-        assert mail.outbox[0].to == ["new-merchant@koraa.test"]
-        assert_senders(mail.outbox, NOREPLY)
+        assert len(mail.outbox) == 2
+        assert all(m.to == ["new-merchant@koraa.test"] for m in mail.outbox)
+        welcome = [m for m in mail.outbox if address(m.from_email) == SUPPORT]
+        verification = [m for m in mail.outbox if address(m.from_email) == NOREPLY]
+        assert len(welcome) == 1
+        assert "welcome" in welcome[0].subject.lower()
+        assert len(verification) == 1
+        assert_senders(verification, NOREPLY)
 
     def test_registration_firebase_link_uses_noreply(self, monkeypatch):
         self._register(monkeypatch, link=True)

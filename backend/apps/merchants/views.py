@@ -34,38 +34,29 @@ User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
-def _send_verification_email(merchant, status_label):
-    """Send email to admin when verification reaches a terminal status."""
-    from django.core.mail import send_mail
-    from django.conf import settings
+def _send_verification_email(merchant, status_label, identity=None):
+    """Notify the Koraa reviewer that a merchant submitted/completed KYC."""
+    from .emails import send_verification_submitted_email
 
-    admin_email = "guyasong2@gmail.com"
-    merchant_email = merchant.user.email if merchant.user else "unknown"
-    merchant_name = merchant.user.full_name if merchant.user else f"Merchant {merchant.id}"
+    if identity is None:
+        try:
+            identity = merchant.identity
+        except MerchantIdentity.DoesNotExist:
+            identity = None
 
-    subject = f"Identity Verification Completed: {merchant_name}"
-    message = f"""
-A user has completed their identity verification.
-
-Merchant Name: {merchant_name}
-Email: {merchant_email}
-Verification Status: {status_label}
-Merchant ID: {merchant.id}
-
-Please review the verification details in the admin dashboard.
-"""
-
-    try:
-        send_mail(
-            subject,
-            message,
-            settings.NOTIFICATION_FROM_EMAIL,
-            [admin_email],
-            fail_silently=False,
+    sent = send_verification_submitted_email(merchant, status_label, identity=identity)
+    if sent:
+        logger.info(
+            "Verification notification sent for merchant %s (%s)",
+            merchant.id,
+            status_label,
         )
-        logger.info("Verification email sent to %s for merchant %s", admin_email, merchant.id)
-    except Exception as exc:
-        logger.error("Failed to send verification email: %s", exc)
+    else:
+        logger.error(
+            "Failed to send verification notification for merchant %s",
+            merchant.id,
+        )
+    return sent
 
 
 class IsMerchantOwner(permissions.BasePermission):
@@ -237,13 +228,20 @@ class MerchantIdentityUploadView(generics.RetrieveUpdateAPIView):
         back_uploaded   = 'id_document_back' in self.request.FILES
         selfie_uploaded = 'selfie_with_id' in self.request.FILES
 
-        # If any document is uploaded, set the status to Pending Review
+        # If any identity document is uploaded, accept it for manual review.
         if front_uploaded or back_uploaded or selfie_uploaded:
             instance.verification_status = "Pending"
+            instance.id_document_verified = False
             instance.face_match_status = "Pending"
+            instance.face_match_score = None
             instance.warnings = []
-            # We don't change id_document_verified here (it remains False until manually approved)
+            # Stop polling any earlier automated-provider session; a human
+            # reviewer will approve or decline these documents.
+            instance.idswyft_verification_id = None
+            instance.didit_session_id = None
+            # id_document_verified stays False until manually approved.
             instance.save()
+            _send_verification_email(instance.merchant, instance.verification_status, instance)
 
 
 
@@ -475,6 +473,45 @@ class MerchantStartVerificationView(APIView):
             MerchantIdentity.VerificationStatus.VERIFIED,
         ):
             return Response({"error": "Already verified."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Simple manual verification: accept uploaded documents as-is and put
+        # them in the review queue. Nothing is auto-declined here.
+        id_document = request.FILES.get("id_document")
+        id_document_back = request.FILES.get("id_document_back")
+        selfie_with_id = request.FILES.get("selfie_with_id")
+        if id_document or id_document_back or selfie_with_id:
+            if not id_document:
+                return Response(
+                    {"error": "id_document (ID front or passport photo page) is required."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if id_document:
+                identity.id_document = id_document
+            if id_document_back:
+                identity.id_document_back = id_document_back
+            if selfie_with_id:
+                identity.selfie_with_id = selfie_with_id
+            identity.verification_status = MerchantIdentity.VerificationStatus.PENDING
+            identity.id_document_verified = False
+            identity.face_match_status = "Pending"
+            identity.face_match_score = None
+            identity.warnings = []
+            identity.idswyft_verification_id = None
+            identity.didit_session_id = None
+            identity.save()
+            _send_verification_email(merchant, identity.verification_status, identity)
+            return Response(
+                {
+                    "success": True,
+                    "status": identity.verification_status,
+                    "verification_status": identity.verification_status,
+                    "message": (
+                        "Your documents have been submitted for review. "
+                        "We'll email you once your identity is approved."
+                    ),
+                },
+                status=status.HTTP_200_OK,
+            )
 
         mode = (
             request.data.get("verification_mode")

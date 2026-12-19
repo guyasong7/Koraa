@@ -55,7 +55,7 @@ at the top, Koraa in the footer as the platform that carried it.
         {% if item.remaining is not None %}{% if item.file_count %} · {% endif %}{{ item.remaining }} download{{ item.remaining|pluralize }} left{% endif %}
         {% if item.expires_at %}<br>Available until {{ item.expires_at|date:"j F Y" }}{% endif %}
     </p>
-    <a class="cta" href="{{ item.url }}">Get {% if item.file_count == 1 %}the file{% else %}the files{% endif %}</a>
+    <a class="cta" style="border-radius:9999px;" href="{{ item.url }}">Get {% if item.file_count == 1 %}the file{% else %}the files{% endif %}</a>
 </div>
 {% endfor %}
 

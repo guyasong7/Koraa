@@ -313,7 +313,9 @@ class TestApplyStatus:
         assert merchant_identity.face_match_status == "Match"
         assert merchant_identity.face_match_score == 80.0
 
-    def test_failed_maps_to_declined_with_reason_warning(self, merchant_identity):
+    def test_failed_is_accepted_for_manual_review_with_reason_warning(
+        self, merchant_identity
+    ):
         data = _status_payload(
             status="HARD_REJECTED",
             final_result="failed",
@@ -324,7 +326,7 @@ class TestApplyStatus:
         idswyft.apply_status(merchant_identity, data)
         merchant_identity.refresh_from_db()
 
-        assert merchant_identity.verification_status == "Declined"
+        assert merchant_identity.verification_status == "In Review"
         assert merchant_identity.id_document_verified is False
         assert merchant_identity.warnings
         warning = merchant_identity.warnings[0]
@@ -333,7 +335,7 @@ class TestApplyStatus:
         assert warning["message"] == "Liveness check did not pass."
         assert warning["log_type"] == "warning"
 
-    def test_hard_rejected_without_final_result_maps_to_declined(
+    def test_hard_rejected_without_final_result_maps_to_manual_review(
         self, merchant_identity
     ):
         idswyft.apply_status(
@@ -346,7 +348,7 @@ class TestApplyStatus:
         )
         merchant_identity.refresh_from_db()
 
-        assert merchant_identity.verification_status == "Declined"
+        assert merchant_identity.verification_status == "In Review"
         assert merchant_identity.warnings
 
     def test_failed_without_details_gets_generic_warning(self, merchant_identity):
@@ -356,7 +358,7 @@ class TestApplyStatus:
         )
         merchant_identity.refresh_from_db()
 
-        assert merchant_identity.verification_status == "Declined"
+        assert merchant_identity.verification_status == "In Review"
         assert merchant_identity.warnings
         assert merchant_identity.warnings[0]["short_description"] == "Verification failed"
 
@@ -612,9 +614,13 @@ class TestIdentityPolling:
         assert call["method"] == "GET"
         assert call["url"].endswith(f"/v2/verify/{identity.idswyft_verification_id}/status")
 
-        assert len(mailoutbox) == 1
-        assert mailoutbox[0].to == ["guyasong2@gmail.com"]
-        assert "Approved" in mailoutbox[0].body
+        assert len(mailoutbox) == 2
+        admin_mail = [m for m in mailoutbox if m.to == ["guyasong2@gmail.com"]]
+        user_mail = [m for m in mailoutbox if m.to == [identity.merchant.user.email]]
+        assert len(admin_mail) == 1
+        assert "Approved" in admin_mail[0].body
+        assert len(user_mail) == 1
+        assert "approved" in user_mail[0].subject.lower()
 
         # Once terminal, GET no longer polls Idswyft.
         recorder.responses.append(DummyResponse(200, _status_payload()))

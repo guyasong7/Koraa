@@ -1,0 +1,34 @@
+{% extends "emails/base_email.html" %}
+
+{% block title %}Your identity has been approved{% endblock %}
+
+{% block content %}
+<p style="margin: 0 0 12px;"><span class="badge">Identity approved</span></p>
+
+<h1>Your identity is verified</h1>
+
+<p>Hi {{ user_name }},</p>
+
+<p>
+    Great news &mdash; your identity documents for
+    <strong>{{ merchant_name }}</strong> have been reviewed and approved. Your
+    merchant account is now fully verified.
+</p>
+
+<div class="panel">
+    <p style="margin: 0 0 8px; color: #1f2937;"><strong>What this means</strong></p>
+    <ul style="margin: 0; padding-left: 18px; color: #6b7280; font-size: 14px; line-height: 1.9;">
+        <li>Your merchant account is verified</li>
+        <li>You can receive payouts and use all selling features</li>
+        <li>Customers can order from you with confidence</li>
+    </ul>
+</div>
+
+<div class="btn-wrap">
+    <a class="cta" href="{{ dashboard_url }}/dashboard" style="border-radius:9999px;">Open your dashboard</a>
+</div>
+
+<p class="muted">
+    Thanks for helping keep Koraa safe.
+</p>
+{% endblock %}

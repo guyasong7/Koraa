@@ -382,9 +382,13 @@ def apply_status(identity, status_data):
 
     if final_result == "verified":
         new_status = APPROVED
-    elif final_result == "failed" or raw_status == "HARD_REJECTED":
-        new_status = DECLINED
-    elif final_result == "manual_review":
+    elif (
+        final_result == "failed"
+        or final_result == "manual_review"
+        or raw_status == "HARD_REJECTED"
+    ):
+        # Koraa reviews identity documents manually. An automated rejection is
+        # accepted into the manual review queue instead of declining the user.
         new_status = IN_REVIEW
     else:
         new_status = IN_PROGRESS

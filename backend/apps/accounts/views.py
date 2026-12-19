@@ -29,6 +29,7 @@ import logging
 
 from .firebase import verify_firebase_id_token
 from . import firebase_admin_links
+from .emails import send_welcome_email
 
 from .models import EmailVerificationOTP, PasswordResetToken
 from .serializers import (
@@ -73,7 +74,8 @@ class RegisterView(generics.CreateAPIView):
             except User.DoesNotExist:
                 pass
 
-        # Auto-send verification OTP
+        # Welcome the new user, then send the verification OTP.
+        send_welcome_email(user)
         otp, _ = EmailVerificationOTP.generate(user)
         self._send_verification_email(user, otp)
 
@@ -473,15 +475,23 @@ class SocialAuthView(APIView):
 
         referral_code = serializer.validated_data.get("referral_code", "")
 
-        # Get or create user
-        user, created = User.objects.get_or_create(email=email)
-        if created:
-            user.full_name = full_name or email.split("@")[0]
-            user.is_verified = email_verified
-            user.avatar_url = picture
+        # Get or create user. New social accounts are populated before their
+        # first save so the Resend sync and welcome email see the real name.
+        try:
+            user = User.objects.get(email=email)
+            created = False
+        except User.DoesNotExist:
+            user = User(
+                email=email,
+                full_name=full_name or email.split("@")[0],
+                is_verified=email_verified,
+                avatar_url=picture,
+            )
             user.set_unusable_password()
             user.save()
+            created = True
 
+        if created:
             # Handle referral
             if referral_code:
                 try:
@@ -491,6 +501,7 @@ class SocialAuthView(APIView):
                         Referral.objects.create(referrer=referrer, referred_user=user, status="pending")
                 except User.DoesNotExist:
                     pass
+            send_welcome_email(user)
         else:
             # If they had no name previously, update it
             if not user.full_name and full_name:

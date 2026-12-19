@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import React, { Suspense } from "react";
 import { useAuthStore } from "@/stores/auth";
-import { authApi, merchantApi, storeApi, teamApi } from "@/lib/api";
+import { apiOrigin, authApi, merchantApi, storeApi, teamApi } from "@/lib/api";
 import { ROOT_DOMAIN, storefrontHost } from "@/lib/rootDomain";
 
 import { toast } from "@/lib/toast";
@@ -66,6 +66,14 @@ const PLAN_FEATURES: Record<string, string[]> = {
   pro:        ["Unlimited Stores", "Unlimited Products", "Free .cm Domain", "Staff Accounts ×5", "API Access"],
   enterprise: ["Everything in Pro", "Professional Email", "Unlimited Staff", "Dedicated Manager", "99.9% SLA"],
 };
+
+/** Make relative upload paths (local dev MEDIA_URL) resolve to the API host. */
+function resolveMediaUrl(url?: string | null): string {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url)) return url;
+  if (url.startsWith("/")) return `${apiOrigin()}${url}`;
+  return `${apiOrigin()}/media/${url}`;
+}
 
 function PlanTab() {
   const [sub, setSub] = useState<any>(null);
@@ -396,7 +404,23 @@ function IdentityTab() {
 
   const handleDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: string) => {
     const file = e.target.files?.[0];
+    // Clear immediately so picking the same file again still fires onChange.
+    e.target.value = "";
     if (!file) return;
+
+    if (field === "business_document") {
+      if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+        toast.error("Please upload an image or PDF.");
+        return;
+      }
+    } else if (!file.type.startsWith("image/")) {
+      toast.error("Please upload an image file.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("File too large. Max 10 MB.");
+      return;
+    }
 
     const formData = new FormData();
     formData.append(field, file);
@@ -409,10 +433,10 @@ function IdentityTab() {
         toast.success("Identity verified successfully! ✓");
       } else if (status === "Declined") {
         toast.error("Identity verification declined. Please upload a clearer image.");
-      } else if (status === "Error") {
-        toast.error("Verification service unavailable. Please try again later.");
+      } else if (field === "business_document") {
+        toast.success("Business document uploaded.");
       } else {
-        toast.success("Document uploaded. Verification in progress…");
+        toast.success("Document uploaded for review. We'll email you once it's approved.");
       }
     } catch (error: any) {
       console.error("Upload Error:", error.response?.data || error);
@@ -731,7 +755,7 @@ function IdentityTab() {
           <div>
             <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700 }}>Identity Verification</h3>
             <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)" }}>
-              Verify your identity securely with Koraa. The process takes about 2 minutes.
+              Upload your ID and a selfie. Our team reviews submissions manually and emails you once approved.
             </p>
           </div>
           {identityData?.id_document_verified && (
@@ -779,7 +803,8 @@ function IdentityTab() {
                 </div>
                 {["In Progress", "In Review", "Pending"].includes(identityData.verification_status) && (
                   <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
-                    Verification is being processed. This usually takes a few minutes.
+                    Your documents have been submitted and are being reviewed by our team.
+                    We&rsquo;ll email you once your identity is approved.
                   </p>
                 )}
                 {identityData.verification_status === "Expired" && (
@@ -831,6 +856,50 @@ function IdentityTab() {
                     })}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Uploaded identity documents — preview and replace directly */}
+            {["id_document", "id_document_back", "selfie_with_id"].some((field) => Boolean(identityData?.[field])) && (
+              <div style={{
+                padding: 20, border: "1px solid var(--border)",
+                background: "var(--surface-900)", display: "flex", flexDirection: "column", gap: 14,
+              }}>
+                <div>
+                  <p style={{ margin: 0, fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>Your uploaded documents</p>
+                  <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
+                    These are the images our team reviews. You can replace any of them.
+                  </p>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+                  {[
+                    { field: "id_document", label: "ID front / passport" },
+                    { field: "id_document_back", label: "ID back" },
+                    { field: "selfie_with_id", label: "Selfie with ID" },
+                  ].map(({ field, label }) => {
+                    const url = resolveMediaUrl(identityData?.[field]);
+                    return (
+                      <div key={field} style={{ border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", background: "var(--surface-950)" }}>
+                        <div style={{ height: 110, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--surface-800)", overflow: "hidden" }}>
+                          {url ? (
+                            <a href={url} target="_blank" rel="noreferrer" style={{ width: "100%", height: "100%", display: "block" }}>
+                              <img src={url} alt={label} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                            </a>
+                          ) : (
+                            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Not uploaded</span>
+                          )}
+                        </div>
+                        <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
+                          <span style={{ fontSize: 12, fontWeight: 600 }}>{label}</span>
+                          <label className="btn btn-secondary btn-sm" style={{ cursor: "pointer", textAlign: "center", fontSize: 12 }}>
+                            {loading ? "Uploading..." : url ? "Replace image" : "Upload image"}
+                            <input type="file" accept="image/*" hidden onChange={(e) => handleDocumentUpload(e, field)} disabled={loading} />
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

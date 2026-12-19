@@ -1,0 +1,44 @@
+{% extends "emails/base_email.html" %}
+
+{% block title %}New identity verification submitted{% endblock %}
+
+{% block content %}
+<h1>New identity verification submitted</h1>
+
+<p>
+    <strong>{{ merchant_name }}</strong> has submitted identity documents for
+    manual review.
+</p>
+
+<table class="lines" style="margin: 22px 0;">
+    <tbody>
+        <tr>
+            <td style="width: 34%; color: #7b8794; font-size: 13px;">Merchant</td>
+            <td style="color: #1f2937;"><strong>{{ merchant_name }}</strong></td>
+        </tr>
+        {% if business_name %}
+        <tr>
+            <td style="color: #7b8794; font-size: 13px;">Business</td>
+            <td style="color: #1f2937;">{{ business_name }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+            <td style="color: #7b8794; font-size: 13px;">Email</td>
+            <td style="color: #1f2937;">{{ merchant_email }}</td>
+        </tr>
+        <tr>
+            <td style="color: #7b8794; font-size: 13px;">Status</td>
+            <td style="color: #1f2937;">{{ status_label }}</td>
+        </tr>
+    </tbody>
+</table>
+
+<div class="btn-wrap">
+    <a class="cta" href="{{ admin_url }}" style="border-radius:9999px;">Review documents</a>
+</div>
+
+<p class="muted">
+    Review the ID front, back and selfie in the Koraa admin, then approve or
+    decline the identity. The merchant is notified automatically when approved.
+</p>
+{% endblock %}

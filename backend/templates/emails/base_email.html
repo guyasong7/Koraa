@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,76 +7,147 @@
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background-color: #f8fafc;
+            background-color: #f7f4f0;
+            color: #4b5563;
             margin: 0;
             padding: 0;
             -webkit-font-smoothing: antialiased;
         }
+        .wrapper {
+            width: 100%;
+            padding: 32px 16px;
+            box-sizing: border-box;
+        }
         .container {
             max-width: {% block width %}560px{% endblock %};
-            margin: 40px auto;
+            margin: 0 auto;
             background-color: #ffffff;
-            border-radius: 12px;
+            border-radius: 18px;
             overflow: hidden;
-            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.07);
-            border: 1px solid #e2e8f0;
+            border: 1px solid #efe6dc;
+            box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
         }
         .header {
-            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            background-color: #ffffff;
             text-align: center;
-            padding: 28px 20px;
+            padding: 28px 24px 6px;
+            border-bottom: 1px solid #f5efe9;
         }
         .logo {
-            height: 36px;
+            height: 40px;
             width: auto;
+            display: inline-block;
+            border: 0;
         }
         .content {
-            padding: 32px 32px 32px;
-            color: #334155;
-            line-height: 1.6;
+            padding: 26px 36px 34px;
+            color: #4b5563;
+            line-height: 1.65;
         }
         h1 {
-            color: #0f172a;
+            color: #1f2937;
             font-size: 22px;
-            font-weight: 700;
+            font-weight: 800;
+            letter-spacing: -0.01em;
+            line-height: 1.3;
             margin-top: 0;
             margin-bottom: 16px;
         }
         p {
-            margin: 0 0 20px;
+            margin: 0 0 18px;
             font-size: 15px;
         }
         .muted {
-            font-size: 14px;
-            color: #64748b;
+            font-size: 13px;
+            color: #7b8794;
+        }
+        .btn-wrap {
+            text-align: center;
+            margin: 28px 0;
         }
         .cta {
             display: inline-block;
-            background-color: #a8530f;
+            background-color: #b45309;
             color: #ffffff !important;
             text-decoration: none;
             font-weight: 700;
             font-size: 15px;
-            padding: 13px 26px;
-            border-radius: 8px;
+            line-height: 1;
+            padding: 15px 32px;
+            border-radius: 9999px;
+            -webkit-border-radius: 9999px;
         }
         .panel {
-            background-color: #f1f5f9;
-            border-radius: 8px;
-            padding: 20px 24px;
+            background-color: #faf7f3;
+            border: 1px solid #f1e5d9;
+            border-radius: 14px;
+            padding: 18px 22px;
+            margin: 22px 0;
+        }
+        .warning-box {
+            background-color: #fffaf0;
+            border: 1px solid #f7e3bd;
+            border-radius: 14px;
+            padding: 14px 18px;
+            font-size: 13px;
+            color: #7c4a12;
+            line-height: 1.6;
+            margin: 0 0 20px;
+        }
+        .otp-container {
+            background-color: #faf7f3;
+            border: 1px solid #f1e5d9;
+            border-radius: 16px;
+            padding: 22px 18px;
             margin: 24px 0;
+            text-align: center;
+        }
+        .otp-code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: 7px;
+            color: #b45309;
+            margin: 0;
+        }
+        .badge {
+            display: inline-block;
+            background-color: #ecfdf3;
+            color: #15803d;
+            border-radius: 9999px;
+            padding: 5px 14px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .fallback {
+            background-color: #fafafa;
+            border: 1px solid #ececec;
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-top: 8px;
+        }
+        .fallback p {
+            font-size: 12px;
+            color: #6b7280;
+            margin-bottom: 6px;
+        }
+        .fallback code {
+            display: block;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 11px;
+            color: #4b5563;
+            word-break: break-all;
         }
         .footer {
-            background-color: #f8fafc;
-            padding: 24px 20px;
+            padding: 20px 24px 24px;
             text-align: center;
-            color: #94a3b8;
+            color: #9ca3af;
             font-size: 12px;
-            border-top: 1px solid #e2e8f0;
-            line-height: 1.6;
+            border-top: 1px solid #f5efe9;
+            line-height: 1.7;
         }
         .footer a {
-            color: #94a3b8;
+            color: #9ca3af;
             text-decoration: none;
         }
         table.lines {
@@ -89,13 +160,13 @@
             font-size: 11px;
             letter-spacing: 0.06em;
             text-transform: uppercase;
-            color: #64748b;
-            border-bottom: 1px solid #e2e8f0;
+            color: #6b7280;
+            border-bottom: 1px solid #eee7e0;
             padding: 0 0 8px;
         }
         table.lines td {
             padding: 10px 0;
-            border-bottom: 1px solid #f1f5f9;
+            border-bottom: 1px solid #f6f1ec;
             vertical-align: top;
         }
         table.lines td.num,
@@ -106,24 +177,26 @@
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            {% block header %}
-            <a href="{{ dashboard_url|default:'https://koraa.cm' }}" style="text-decoration: none;">
-                <img src="https://koraa.cm/koraa-logo-white.png" alt="Koraa" class="logo">
-            </a>
-            {% endblock %}
-        </div>
-        <div class="content">
-            {% block content %}{% endblock %}
-        </div>
-        <div class="footer">
-            {% block footer %}
-            &copy; {% now "Y" %} Koraa &mdash; A Cameroonian commerce platform<br>
-            <a href="{{ dashboard_url|default:'https://koraa.cm' }}/privacy">Privacy</a> &middot;
-            <a href="{{ dashboard_url|default:'https://koraa.cm' }}/terms">Terms</a> &middot;
-            <a href="mailto:support@koraa.cm">support@koraa.cm</a>
-            {% endblock %}
+    <div class="wrapper">
+        <div class="container">
+            <div class="header">
+                {% block header %}
+                <a href="{{ dashboard_url|default:'https://koraa.cm' }}" style="text-decoration: none;">
+                    <img src="https://koraa.cm/koraa-logo-white.png" alt="Koraa" class="logo" style="height:40px;width:auto;border:0;">
+                </a>
+                {% endblock %}
+            </div>
+            <div class="content">
+                {% block content %}{% endblock %}
+            </div>
+            <div class="footer">
+                {% block footer %}
+                &copy; {% now "Y" %} Koraa &mdash; A Cameroonian commerce platform<br>
+                <a href="{{ dashboard_url|default:'https://koraa.cm' }}/privacy">Privacy</a> &middot;
+                <a href="{{ dashboard_url|default:'https://koraa.cm' }}/terms">Terms</a> &middot;
+                <a href="mailto:support@koraa.cm">support@koraa.cm</a>
+                {% endblock %}
+            </div>
         </div>
     </div>
 </body>

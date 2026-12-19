@@ -23,8 +23,8 @@ export default function VerifyPage() {
     if (verificationStatus === "Approved") {
       toast.success("Identity verified successfully! ✓");
       setTimeout(() => router.push("/dashboard/settings?tab=identity"), 1500);
-    } else if (verificationStatus === "In Review") {
-      toast("Your documents are under review. We'll notify you shortly.", { icon: "🔎" });
+    } else if (verificationStatus === "Pending" || verificationStatus === "In Review") {
+      toast.success("Documents submitted! We'll email you once your identity is approved.");
       setTimeout(() => router.push("/dashboard/settings?tab=identity"), 1500);
     } else if (verificationStatus === "Declined" || verificationStatus === "Refused") {
       toast.error("Verification failed. Review the feedback and try again.");
