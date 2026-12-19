@@ -16,7 +16,7 @@ gunicorn==22.0.0
 whitenoise[brotli]==6.7.0
 
 # Cache / Queue
-redis==5.0.7
+redis==6.4.0
 celery==5.4.0
 
 # API Documentation

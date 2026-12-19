@@ -42,10 +42,25 @@ class ThemeSerializer(serializers.ModelSerializer):
 class TemplateAuthorSerializer(serializers.ModelSerializer):
     """Minimal user info for template author."""
 
+    first_name = serializers.SerializerMethodField()
+    last_name = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ["id", "email", "first_name", "last_name"]
+        fields = ["id", "email", "full_name", "first_name", "last_name"]
         read_only_fields = fields
+
+    @staticmethod
+    def _name_parts(obj):
+        return (obj.full_name or "").strip().split(None, 1)
+
+    def get_first_name(self, obj):
+        parts = self._name_parts(obj)
+        return parts[0] if parts else ""
+
+    def get_last_name(self, obj):
+        parts = self._name_parts(obj)
+        return parts[1] if len(parts) > 1 else ""
 
 
 class TemplateListSerializer(serializers.ModelSerializer):
