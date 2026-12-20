@@ -28,7 +28,18 @@ import { useEffect } from "react";
  */
 export default function PageTitle({ title }: { title: string }) {
   useEffect(() => {
-    document.title = title;
+    const apply = () => {
+      if (document.title !== title) document.title = title;
+    };
+
+    apply();
+
+    // Next.js can re-apply the root metadata <title> after hydration, which
+    // silently overwrites the assignment above. Watch <head> so this page's
+    // title wins for as long as the page is mounted.
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
   }, [title]);
 
   return null;
