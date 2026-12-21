@@ -308,12 +308,18 @@
 }
 
 /* ─── Reset ──────────────────────────────────────────────────── */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* Tailwind v4 emits its utilities inside `@layer utilities`. An unlayered
+   universal reset beats every layered utility regardless of specificity, which
+   silently zeroed out all margin/padding classes (`p-6`, `mt-4`, ...). Keep the
+   reset in the base layer so utility classes win as intended. */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 }
 
 /* One root size, and everything rem-based below it moves with the viewport.

@@ -63,7 +63,10 @@ class MerchantIdentityAdmin(ImagePreviewAdminMixin, admin.ModelAdmin):
             ("business_document", "Business document"),
         ):
             thumb = thumbnail_html(
-                getattr(obj, field_name, None), max_side=320, require_image_suffix=True
+                getattr(obj, field_name, None),
+                max_side=320,
+                require_image_suffix=True,
+                lazy=False,
             )
             if not thumb:
                 # Either nothing uploaded, or a PDF — which the upload control
@@ -71,20 +74,20 @@ class MerchantIdentityAdmin(ImagePreviewAdminMixin, admin.ModelAdmin):
                 continue
             cells.append(
                 format_html(
-                    '<figure style="margin:0;text-align:center;">{}'
-                    '<figcaption style="font-size:12px;font-weight:600;color:#555;margin-top:6px;">'
-                    "{}</figcaption></figure>",
+                    '<figure class="identity-doc">{}{}</figure>',
                     thumb,
-                    caption,
+                    format_html("<figcaption>{}</figcaption>", caption),
                 )
             )
         if not cells:
             return EMPTY
         return format_html(
-            '<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;">'
-            "{}</div>",
+            '<div class="identity-doc-grid">{}</div>',
             mark_safe("".join(cells)),
         )
+
+    class Media:
+        css = {"all": ("merchants/admin_identity.css",)}
 
     list_display = (
         "id_front_preview",

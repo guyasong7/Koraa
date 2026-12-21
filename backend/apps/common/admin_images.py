@@ -88,12 +88,21 @@ def looks_like_image(url: str) -> bool:
     return PurePosixPath(path).suffix.lower() in IMAGE_SUFFIXES
 
 
-def thumbnail_html(fieldfile, *, max_side: int = 60, require_image_suffix: bool = False):
+def thumbnail_html(
+    fieldfile,
+    *,
+    max_side: int = 60,
+    require_image_suffix: bool = False,
+    lazy: bool = True,
+):
     """An <img> for `fieldfile`, linked to the full file, or None.
 
     `max_side` bounds both dimensions, so the aspect ratio survives whatever it
     is: store banners are wide, avatars are square, and a fixed width would
-    stretch one of them.
+    stretch one of them. The box has explicit dimensions rather than
+    `width:auto;height:auto` because a lazy-loaded image with no intrinsic size
+    is 0x0 until fetched, so the browser never considers it in view and never
+    fetches it — every off-screen changelist thumbnail stayed blank.
 
     Set `require_image_suffix` for a FileField, whose contents are unconstrained.
     An ImageField has already been validated as an image by Django, so it can
@@ -106,13 +115,14 @@ def thumbnail_html(fieldfile, *, max_side: int = 60, require_image_suffix: bool 
     if require_image_suffix and not looks_like_image(url):
         return None
 
+    loading = ' loading="lazy"' if lazy else ""
     return format_html(
         # target=_blank so a click opens the full-size file without losing an
         # unsaved change form. rel=noreferrer because the media host may be a
         # bucket domain that has no business receiving admin URLs as referrers.
         '<a href="{}" target="_blank" rel="noreferrer noopener">'
-        '<img src="{}" alt="" loading="lazy" '
-        'style="max-width:{}px;max-height:{}px;width:auto;height:auto;'
+        '<img src="{}" alt=""{} '
+        'style="width:{}px;height:{}px;max-width:{}px;max-height:{}px;'
         # The checkerboard shows through a transparent PNG, which is how you can
         # tell a logo with an alpha channel from one with a baked-in white box.
         "border-radius:4px;object-fit:contain;"
@@ -120,6 +130,9 @@ def thumbnail_html(fieldfile, *, max_side: int = 60, require_image_suffix: bool 
         'box-shadow:0 0 0 1px rgba(0,0,0,.12);vertical-align:middle;"></a>',
         url,
         url,
+        mark_safe(loading),
+        max_side,
+        max_side,
         max_side,
         max_side,
     )

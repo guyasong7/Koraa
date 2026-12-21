@@ -1,0 +1,58 @@
+/* MerchantIdentity change form: let the reviewer see ID front, back and selfie
+   side by side instead of stacked one per row. Jazzmin puts the readonly value
+   in a col-sm-9 next to the label, leaving ~550px — narrower than the 3x320px
+   photo row. Stack the label above the value and span the full form width. */
+.form-group.field-document_row > .row {
+  display: block;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.form-group.field-document_row > .row > label {
+  width: 100%;
+  max-width: 100%;
+  flex: none;
+  margin-bottom: 8px;
+  text-align: left;
+}
+
+.form-group.field-document_row > .row > .field-document_row {
+  width: 100%;
+  max-width: 100%;
+  flex: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.identity-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.identity-doc-grid .identity-doc {
+  margin: 0;
+  min-width: 0;
+  text-align: center;
+}
+
+.identity-doc-grid .identity-doc a {
+  display: block;
+}
+
+.identity-doc-grid .identity-doc img {
+  display: block;
+  width: 100% !important;
+  max-width: 320px !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 auto;
+}
+
+.identity-doc-grid figcaption {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #555;
+}
