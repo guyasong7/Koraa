@@ -1,0 +1,473 @@
+/* Accounts admin — Users list + full 360 profile change form.
+
+   The Users changelist packs photo, identity miniatures, business, stores and
+   template counts into each row, so cells stay compact and badges wrap. The
+   change form renders wide readonly panels; like MerchantIdentity's document
+   row they must span the full form width or Jazzmin's col-sm-9 leaves them
+   ~550px and the document strip / tables scroll sideways. */
+
+/* ── Full-width readonly panels on the change form ─────────────────────── */
+
+.form-group.field-profile_summary > .row,
+.form-group.field-identity_documents > .row,
+.form-group.field-merchant_panel > .row,
+.form-group.field-identity_panel > .row,
+.form-group.field-stores_panel > .row,
+.form-group.field-templates_panel > .row,
+.form-group.field-team_payouts_panel > .row,
+.form-group.field-orders_panel > .row {
+  display: block;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.form-group.field-profile_summary > .row > label,
+.form-group.field-identity_documents > .row > label,
+.form-group.field-merchant_panel > .row > label,
+.form-group.field-identity_panel > .row > label,
+.form-group.field-stores_panel > .row > label,
+.form-group.field-templates_panel > .row > label,
+.form-group.field-team_payouts_panel > .row > label,
+.form-group.field-orders_panel > .row > label {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  flex: none;
+  margin-bottom: 8px;
+  text-align: left;
+}
+
+.form-group.field-profile_summary > .row > [class*="field-"],
+.form-group.field-identity_documents > .row > [class*="field-"],
+.form-group.field-merchant_panel > .row > [class*="field-"],
+.form-group.field-identity_panel > .row > [class*="field-"],
+.form-group.field-stores_panel > .row > [class*="field-"],
+.form-group.field-templates_panel > .row > [class*="field-"],
+.form-group.field-team_payouts_panel > .row > [class*="field-"],
+.form-group.field-orders_panel > .row > [class*="field-"] {
+  width: 100%;
+  max-width: 100%;
+  flex: none;
+  padding-left: 0;
+  padding-right: 0;
+  overflow-x: auto;
+}
+
+/* ── Palette ────────────────────────────────────────────────────────────── */
+
+.koraa-muted {
+  color: #8b93a1;
+}
+
+.koraa-empty {
+  margin: 0;
+  color: #8b93a1;
+  font-style: italic;
+}
+
+.koraa-subline {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #6b7280;
+  white-space: normal;
+}
+
+.koraa-user-email {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.koraa-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.koraa-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.koraa-badge-neutral {
+  background: #eef1f5;
+  color: #4b5563;
+  border-color: #dfe4ea;
+}
+
+.koraa-badge-success {
+  background: #e7f6ed;
+  color: #146c43;
+  border-color: #bfe3cd;
+}
+
+.koraa-badge-warning {
+  background: #fff5e0;
+  color: #946200;
+  border-color: #f3d99b;
+}
+
+.koraa-badge-danger {
+  background: #fdeaea;
+  color: #b02a37;
+  border-color: #f5c2c7;
+}
+
+.koraa-badge-violet {
+  background: #efeaff;
+  color: #5b3fc4;
+  border-color: #d7ccf7;
+}
+
+/* ── Avatars ────────────────────────────────────────────────────────────── */
+
+.koraa-avatar-img,
+img.koraa-avatar-img {
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #eef1f5;
+  border: 1px solid #dfe4ea;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.koraa-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #efeaff;
+  color: #5b3fc4;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid #d7ccf7;
+  user-select: none;
+}
+
+/* Changelist cell layout — keep rows compact and aligned. */
+#result_list td.field-owner_photo {
+  width: 64px;
+  vertical-align: middle;
+}
+
+#result_list td.field-id_card {
+  min-width: 140px;
+}
+
+#result_list td.field-stores_cell,
+#result_list td.field-templates_cell {
+  max-width: 240px;
+  white-space: normal;
+}
+
+#result_list .koraa-store-line {
+  margin-bottom: 2px;
+  line-height: 1.4;
+}
+
+#result_list .koraa-badge-row {
+  margin-top: 3px;
+}
+
+/* ── Mini identity thumbnails (changelist) ──────────────────────────────── */
+
+.koraa-mini-doc-strip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.koraa-mini-doc {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-size: 9px;
+  line-height: 1.1;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.koraa-mini-doc a {
+  display: block;
+}
+
+.koraa-mini-doc img {
+  display: block;
+  width: 38px !important;
+  height: 38px !important;
+  max-width: 38px !important;
+  max-height: 38px !important;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #dfe4ea;
+  background: #f5f6f8;
+}
+
+/* ── Change form: profile summary card ──────────────────────────────────── */
+
+.koraa-profile-card {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  padding: 18px 20px;
+  border: 1px solid #e3e7ee;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fbfbfe 0%, #f5f6fb 100%);
+}
+
+.koraa-profile-photo {
+  flex: none;
+}
+
+.koraa-profile-photo img.koraa-avatar-img {
+  border-radius: 16px;
+}
+
+.koraa-profile-photo .koraa-avatar-fallback {
+  border-radius: 16px;
+}
+
+.koraa-profile-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.koraa-profile-name {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #1f2633;
+}
+
+.koraa-profile-email {
+  margin-top: 2px;
+  font-size: 13px;
+  color: #5b6472;
+  word-break: break-word;
+}
+
+.koraa-profile-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #3f4856;
+}
+
+.koraa-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.koraa-link-btn {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid #d5dbe6;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151 !important;
+  text-decoration: none !important;
+}
+
+.koraa-link-btn:hover {
+  background: #f0f2f7;
+  border-color: #bcc5d3;
+}
+
+/* ── Change form: uploaded documents grid ───────────────────────────────── */
+
+.koraa-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.koraa-doc-card {
+  margin: 0;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #e3e7ee;
+  border-radius: 10px;
+  background: #fafbfd;
+  text-align: center;
+}
+
+.koraa-doc-card a {
+  display: block;
+}
+
+.koraa-doc-card img {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 300px !important;
+  object-fit: contain;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.koraa-doc-card figcaption {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+/* ── Change form: panels, key/value tables & data tables ────────────────── */
+
+.koraa-panel {
+  border: 1px solid #e3e7ee;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 4px 14px;
+  overflow-x: auto;
+}
+
+.koraa-panel-sections {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.koraa-panel-section {
+  margin-bottom: 16px;
+}
+
+.koraa-panel-section:last-child {
+  margin-bottom: 0;
+}
+
+.koraa-panel-section > h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #4b5563;
+}
+
+.koraa-kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.koraa-kv th {
+  width: 220px;
+  padding: 8px 12px 8px 4px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 600;
+  color: #5b6472;
+  border-bottom: 1px solid #eef1f5;
+  white-space: nowrap;
+}
+
+.koraa-kv td {
+  padding: 8px 4px;
+  vertical-align: top;
+  color: #1f2633;
+  border-bottom: 1px solid #eef1f5;
+  word-break: break-word;
+}
+
+.koraa-kv tr:last-child th,
+.koraa-kv tr:last-child td {
+  border-bottom: 0;
+}
+
+.koraa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.koraa-table thead th {
+  padding: 9px 10px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5b6472;
+  background: #f5f6f9;
+  border-bottom: 1px solid #dfe4ea;
+  white-space: nowrap;
+}
+
+.koraa-table tbody td {
+  padding: 9px 10px;
+  vertical-align: middle;
+  border-bottom: 1px solid #eef1f5;
+  color: #1f2633;
+}
+
+.koraa-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.koraa-table tbody tr:hover td {
+  background: #fafbfd;
+}
+
+.koraa-table img {
+  display: block;
+  max-width: 48px;
+  max-height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #f5f6f8;
+}
+
+.koraa-pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.45;
+  background: #f5f6f9;
+  border: 1px solid #e3e7ee;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 767px) {
+  .koraa-profile-card {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .koraa-profile-details,
+  .koraa-link-row,
+  .koraa-profile-main .koraa-badge-row {
+    justify-content: center;
+  }
+
+  .koraa-kv th {
+    width: auto;
+    white-space: normal;
+  }
+}

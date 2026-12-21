@@ -8,7 +8,7 @@
  * submission into the manual review queue and emails the reviewer; the
  * merchant is emailed once the identity is approved.
  */
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { merchantApi } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
@@ -39,6 +39,19 @@ function replaceExtensionWithJpg(name: string): string {
 function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function validateImageFile(file: File): string | null {
+  const looksLikeImage =
+    file.type.startsWith("image/") ||
+    /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name);
+  if (!looksLikeImage) {
+    return "Please choose an image file (JPG, PNG or WEBP).";
+  }
+  if (file.size > MAX_ORIGINAL_BYTES) {
+    return "That photo is larger than 10 MB. Please choose a smaller image.";
+  }
+  return null;
 }
 
 async function decodeImageFile(file: File): Promise<{
@@ -331,15 +344,9 @@ function UploadZone({
   const [drag, setDrag] = useState(false);
 
   const handle = (f: File) => {
-    const looksLikeImage =
-      f.type.startsWith("image/") ||
-      /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name);
-    if (!looksLikeImage) {
-      toast.error("Please choose an image file (JPG, PNG or WEBP).");
-      return;
-    }
-    if (f.size > MAX_ORIGINAL_BYTES) {
-      toast.error("That photo is larger than 10 MB. Please choose a smaller image.");
+    const problem = validateImageFile(f);
+    if (problem) {
+      toast.error(problem);
       return;
     }
     onFile(f);
@@ -452,6 +459,670 @@ function UploadZone({
           <IconUpload size={16} /> {galleryLabel}
         </button>
       </div>
+    </div>
+  );
+}
+
+// ── Live selfie capture ───────────────────────────────────────────────────────
+
+type FaceDetectorLike = {
+  detect(source: CanvasImageSource): Promise<
+    Array<{ boundingBox: { x: number; y: number; width: number; height: number } }>
+  >;
+};
+
+const SELFIE_STABLE_MS = 1100;
+const SELFIE_ANALYSIS_SIZE = 64;
+const SELFIE_SAMPLE_INTERVAL = 160;
+
+function evaluateDetectedFaces(
+  faces: Array<{ boundingBox: { x: number; y: number; width: number; height: number } }>,
+  videoWidth: number,
+  videoHeight: number,
+): { ok: boolean; message: string } {
+  if (faces.length === 0) {
+    return { ok: false, message: "Position your face in the circle" };
+  }
+  if (faces.length > 1) {
+    return { ok: false, message: "Only one person in frame" };
+  }
+
+  const box = faces[0].boundingBox;
+  if (!box || box.width <= 0 || box.height <= 0) {
+    return { ok: false, message: "Position your face in the circle" };
+  }
+  const cx = (box.x + box.width / 2) / videoWidth;
+  const cy = (box.y + box.height / 2) / videoHeight;
+  const relativeSize = Math.max(box.width / videoWidth, box.height / videoHeight);
+
+  if (relativeSize < 0.14) {
+    return { ok: false, message: "Move a little closer" };
+  }
+  if (relativeSize > 0.84) {
+    return { ok: false, message: "Move back a little" };
+  }
+  if (Math.abs(cx - 0.5) > 0.2 || Math.abs(cy - 0.5) > 0.22) {
+    return { ok: false, message: "Center your face in the circle" };
+  }
+  return { ok: true, message: "Face detected — hold still" };
+}
+
+/**
+ * Lightweight fallback face-presence heuristic for browsers without the
+ * experimental FaceDetector API. It looks for a reasonably sized, centered
+ * region of skin tones with enough brightness and contrast (eyes, hair,
+ * background) to be a face rather than a flat wall. It is intentionally
+ * conservative; the merchant can always press "Capture now" or upload a photo.
+ */
+function analyseSelfieFrame(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+): { ok: boolean; message: string } {
+  const size = SELFIE_ANALYSIS_SIZE;
+  if (canvas.width !== size) canvas.width = size;
+  if (canvas.height !== size) canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return { ok: false, message: "Position your face in the circle" };
+
+  const crop = Math.min(video.videoWidth, video.videoHeight);
+  ctx.drawImage(
+    video,
+    (video.videoWidth - crop) / 2,
+    (video.videoHeight - crop) / 2,
+    crop,
+    crop,
+    0,
+    0,
+    size,
+    size,
+  );
+
+  let imageData: ImageData;
+  try {
+    imageData = ctx.getImageData(0, 0, size, size);
+  } catch {
+    return { ok: false, message: "Position your face in the circle" };
+  }
+
+  const pixels = imageData.data;
+  let circlePixels = 0;
+  let circleSkin = 0;
+  let outerPixels = 0;
+  let outerSkin = 0;
+  let totalSkin = 0;
+  let sumX = 0;
+  let sumY = 0;
+  let minX = size;
+  let maxX = -1;
+  let minY = size;
+  let maxY = -1;
+  let brightnessSum = 0;
+  let brightnessSqSum = 0;
+  const radius = 0.34;
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const index = (y * size + x) * 4;
+      const r = pixels[index];
+      const g = pixels[index + 1];
+      const b = pixels[index + 2];
+      const dx = (x + 0.5) / size - 0.5;
+      const dy = (y + 0.5) / size - 0.5;
+      const inCircle = dx * dx + dy * dy <= radius * radius;
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      if (inCircle) {
+        circlePixels += 1;
+        brightnessSum += luma;
+        brightnessSqSum += luma * luma;
+      } else {
+        outerPixels += 1;
+      }
+
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      const looksLikeSkin =
+        r > 55 &&
+        g > 35 &&
+        b > 20 &&
+        r > g &&
+        r > b &&
+        r - Math.min(g, b) > 10 &&
+        cb >= 77 &&
+        cb <= 135 &&
+        cr >= 130 &&
+        cr <= 178;
+
+      if (!looksLikeSkin) continue;
+
+      totalSkin += 1;
+      sumX += x;
+      sumY += y;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+
+      if (inCircle) {
+        circleSkin += 1;
+      } else {
+        outerSkin += 1;
+      }
+    }
+  }
+
+  if (circlePixels === 0) return { ok: false, message: "Position your face in the circle" };
+
+  const averageBrightness = brightnessSum / circlePixels;
+  const variance = Math.max(0, brightnessSqSum / circlePixels - averageBrightness ** 2);
+  const contrast = Math.sqrt(variance);
+  const totalFraction = totalSkin / (size * size);
+  const centerRatio = circleSkin / circlePixels;
+  const outerRatio = outerPixels > 0 ? outerSkin / outerPixels : 0;
+
+  if (averageBrightness < 35) {
+    return { ok: false, message: "Too dark — move to brighter light" };
+  }
+  if (contrast < 7) {
+    return { ok: false, message: "Move to more even lighting" };
+  }
+  if (totalFraction < 0.025 || centerRatio < 0.12) {
+    return { ok: false, message: "Position your face in the circle" };
+  }
+  if (centerRatio > 0.86) {
+    return { ok: false, message: "Move back a little" };
+  }
+  if (outerRatio > 0.64) {
+    return { ok: false, message: "Use a plainer background" };
+  }
+
+  const cx = (sumX / totalSkin + 0.5) / size;
+  const cy = (sumY / totalSkin + 0.5) / size;
+  const boxWidth = (maxX - minX + 1) / size;
+  const boxHeight = (maxY - minY + 1) / size;
+  if (Math.abs(cx - 0.5) > 0.12 || Math.abs(cy - 0.5) > 0.14) {
+    return { ok: false, message: "Center your face in the circle" };
+  }
+  if (boxWidth < 0.18 || boxHeight < 0.18) {
+    return { ok: false, message: "Move a little closer" };
+  }
+  if (boxWidth > 0.95 || boxHeight > 0.95) {
+    return { ok: false, message: "Move back a little" };
+  }
+
+  return { ok: true, message: "Face detected — hold still" };
+}
+
+function SelfieCapture({
+  preview,
+  onFile,
+  onRemove,
+}: {
+  preview: FilePreview | null;
+  onFile: (f: File) => void;
+  onRemove: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const detectorRef = useRef<FaceDetectorLike | null>(null);
+  const detectorUnavailableRef = useRef(false);
+  const captureLockRef = useRef(false);
+  const stableSinceRef = useRef(0);
+  const generationRef = useRef(0);
+  const mountedRef = useRef(true);
+  const onFileRef = useRef(onFile);
+  onFileRef.current = onFile;
+
+  const [cameraState, setCameraState] = useState<"starting" | "ready" | "error">("starting");
+  const [cameraError, setCameraError] = useState("");
+  const [guidance, setGuidance] = useState("Starting camera...");
+  const [progress, setProgress] = useState(0);
+  const [drag, setDrag] = useState(false);
+
+  const stopCamera = useCallback(() => {
+    generationRef.current += 1;
+    const stream = streamRef.current;
+    streamRef.current = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    if (videoRef.current) videoRef.current.srcObject = null;
+    stableSinceRef.current = 0;
+  }, []);
+
+  const startCamera = useCallback(async () => {
+    stopCamera();
+    const generation = generationRef.current;
+    captureLockRef.current = false;
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError(
+        "Live camera isn't available here. Take a photo or upload an image from your device.",
+      );
+      setCameraState("error");
+      setGuidance("Camera unavailable");
+      return;
+    }
+
+    setCameraState("starting");
+    setCameraError("");
+    setGuidance("Starting camera...");
+    setProgress(0);
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: "user",
+          width: { ideal: 720 },
+          height: { ideal: 720 },
+        },
+      });
+
+      if (!mountedRef.current || generation !== generationRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      streamRef.current = stream;
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        try {
+          await video.play();
+        } catch {
+          // Metadata load will start playback; the loop waits for videoWidth.
+        }
+      }
+
+      if (!mountedRef.current || generation !== generationRef.current) return;
+      setCameraState("ready");
+      setGuidance("Position your face in the circle");
+    } catch (err: any) {
+      if (generation !== generationRef.current) return;
+      const name = err?.name || "";
+      let message =
+        "Live camera isn't available on this device. Take a photo or upload one instead.";
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        message =
+          "Camera access was blocked. Allow camera permission in your browser, or upload a photo instead.";
+      } else if (name === "NotFoundError" || name === "OverconstrainedError") {
+        message = "No camera was found on this device. You can upload a photo instead.";
+      } else if (name === "NotReadableError") {
+        message = "Your camera is busy in another app. Close it and try again, or upload a photo.";
+      }
+      setCameraError(message);
+      setCameraState("error");
+      setGuidance("Camera unavailable");
+      setProgress(0);
+    }
+  }, [stopCamera]);
+
+  const capturePhoto = useCallback(async () => {
+    if (captureLockRef.current) return;
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+    captureLockRef.current = true;
+    setGuidance("Capturing...");
+    setProgress(100);
+
+    try {
+      const maxEdge = 960;
+      const scale = Math.min(1, maxEdge / Math.max(video.videoWidth, video.videoHeight));
+      const width = Math.max(1, Math.round(video.videoWidth * scale));
+      const height = Math.max(1, Math.round(video.videoHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.drawImage(video, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.9),
+      );
+      if (!blob) throw new Error("Capture failed");
+      const file = new File([blob], `selfie-${Date.now()}.jpg`, {
+        type: "image/jpeg",
+        lastModified: Date.now(),
+      });
+      if (mountedRef.current) {
+        onFileRef.current(file);
+      } else {
+        captureLockRef.current = false;
+      }
+    } catch {
+      captureLockRef.current = false;
+      stableSinceRef.current = 0;
+      setProgress(0);
+      setGuidance("Could not capture — try again");
+      toast.error("Could not capture a photo. Please try again.");
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopCamera();
+    };
+  }, [stopCamera]);
+
+  useEffect(() => {
+    captureLockRef.current = false;
+    stableSinceRef.current = 0;
+    if (preview) {
+      stopCamera();
+      setProgress(0);
+      return;
+    }
+    void startCamera();
+    return () => {
+      stopCamera();
+    };
+  }, [preview, startCamera, stopCamera]);
+
+  useEffect(() => {
+    if (preview || cameraState !== "ready") return;
+
+    let cancelled = false;
+    let rafId = 0;
+    let lastRun = 0;
+    stableSinceRef.current = 0;
+
+    if (
+      !detectorRef.current &&
+      !detectorUnavailableRef.current &&
+      typeof window !== "undefined" &&
+      "FaceDetector" in window
+    ) {
+      try {
+        detectorRef.current = new (window as any).FaceDetector({
+          fastMode: true,
+          maxDetectedFaces: 2,
+        });
+      } catch {
+        detectorUnavailableRef.current = true;
+      }
+    }
+
+    const tick = async (timestamp: number) => {
+      if (cancelled) return;
+      rafId = requestAnimationFrame(tick);
+      if (captureLockRef.current) return;
+      if (timestamp - lastRun < SELFIE_SAMPLE_INTERVAL) return;
+      lastRun = timestamp;
+
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+      let result: { ok: boolean; message: string };
+      if (detectorRef.current && !detectorUnavailableRef.current) {
+        try {
+          const faces = await detectorRef.current.detect(video);
+          if (cancelled || captureLockRef.current) return;
+          result = evaluateDetectedFaces(faces, video.videoWidth, video.videoHeight);
+        } catch {
+          detectorUnavailableRef.current = true;
+          detectorRef.current = null;
+          let canvas = sampleCanvasRef.current;
+          if (!canvas) {
+            canvas = document.createElement("canvas");
+            sampleCanvasRef.current = canvas;
+          }
+          result = analyseSelfieFrame(video, canvas);
+        }
+      } else {
+        let canvas = sampleCanvasRef.current;
+        if (!canvas) {
+          canvas = document.createElement("canvas");
+          sampleCanvasRef.current = canvas;
+        }
+        result = analyseSelfieFrame(video, canvas);
+      }
+
+      if (cancelled || captureLockRef.current) return;
+
+      if (result.ok) {
+        if (!stableSinceRef.current) stableSinceRef.current = timestamp;
+        const elapsed = timestamp - stableSinceRef.current;
+        setGuidance("Face detected — hold still");
+        setProgress(Math.min(100, Math.round((elapsed / SELFIE_STABLE_MS) * 100)));
+        if (elapsed >= SELFIE_STABLE_MS) {
+          void capturePhoto();
+        }
+      } else {
+        stableSinceRef.current = 0;
+        setGuidance(result.message);
+        setProgress(0);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      stableSinceRef.current = 0;
+    };
+  }, [preview, cameraState, capturePhoto]);
+
+  const acceptFile = (file: File) => {
+    const problem = validateImageFile(file);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    onFileRef.current(file);
+  };
+
+  if (preview) {
+    return (
+      <div className="rounded-2xl border border-border bg-surface-950 p-3">
+        <div className="relative flex min-h-[220px] max-h-[360px] items-center justify-center overflow-hidden rounded-xl bg-surface-850">
+          <img
+            src={preview.url}
+            alt="Selfie preview"
+            className="max-h-[340px] w-auto max-w-full object-contain"
+          />
+          <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-success px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+            <IconCheck size={11} /> Captured
+          </span>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-1">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-text-primary">{preview.file.name}</p>
+            <p className="mt-0.5 text-xs text-text-muted">{formatFileSize(preview.file.size)}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={onRemove} className="btn btn-secondary btn-sm">
+              <IconCamera size={14} /> Retake
+            </button>
+            <button
+              type="button"
+              onClick={onRemove}
+              className="btn btn-ghost btn-sm"
+              style={{ color: "var(--danger)" }}
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (cameraState === "error") {
+    return (
+      <div>
+        <div
+          role="status"
+          className="mb-4 flex items-start gap-2.5 rounded-xl border border-border bg-surface-950 px-3.5 py-3 text-xs leading-5 text-text-secondary"
+        >
+          <span className="mt-0.5 shrink-0 text-brand-text">
+            <IconInfo size={15} />
+          </span>
+          <div>
+            <p>{cameraError}</p>
+            <button
+              type="button"
+              onClick={() => void startCamera()}
+              className="mt-1.5 text-xs font-semibold text-brand-text underline-offset-2 hover:underline"
+            >
+              Try live camera again
+            </button>
+          </div>
+        </div>
+        <UploadZone
+          label="Your selfie"
+          hint="Take a photo or choose an existing image from your device. Face the camera with your full face visible."
+          icon={<IconFace size={22} />}
+          preview={null}
+          onFile={acceptFile}
+          onRemove={onRemove}
+          capture="user"
+          actionLabel="Open camera"
+          galleryLabel="Upload photo"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) acceptFile(file);
+        }}
+      />
+
+      <div
+        role="region"
+        aria-label="Live selfie camera"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrag(false);
+          const file = e.dataTransfer.files?.[0];
+          if (file) acceptFile(file);
+        }}
+        className={`relative mx-auto aspect-square w-full max-w-[380px] overflow-hidden rounded-2xl border-2 bg-black transition-colors ${
+          drag ? "border-brand-solid" : "border-border"
+        }`}
+      >
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          aria-label="Live selfie camera preview"
+          className="h-full w-full object-cover"
+          style={{ transform: "scaleX(-1)" }}
+        />
+
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div
+            className={`aspect-square w-[64%] rounded-full border-[3px] transition-colors duration-200 ${
+              cameraState === "ready" && progress > 0 ? "border-brand-solid" : "border-white/90"
+            }`}
+            style={{ boxShadow: "0 0 0 9999px rgba(0,0,0,0.30)" }}
+          />
+        </div>
+
+        {cameraState === "starting" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">
+            <svg
+              className="animate-spin"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            >
+              <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+            </svg>
+            <span className="text-xs font-medium">Starting camera...</span>
+          </div>
+        )}
+
+        {cameraState === "ready" && (
+          <>
+            <div
+              aria-live="polite"
+              className="absolute left-1/2 top-3 w-[calc(100%-24px)] -translate-x-1/2 text-center"
+            >
+              <span
+                className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold shadow-sm ${
+                  progress > 0
+                    ? "bg-brand-solid text-on-brand-solid"
+                    : "bg-black/65 text-white backdrop-blur-sm"
+                }`}
+              >
+                {progress > 0 ? (
+                  <IconCheck size={11} className="shrink-0" />
+                ) : (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/80" />
+                )}
+                <span className="truncate">{guidance}</span>
+              </span>
+            </div>
+            <div className="pointer-events-none absolute inset-x-6 bottom-4">
+              <div className="h-1.5 overflow-hidden rounded-full bg-white/25">
+                <div
+                  className="h-full rounded-full bg-brand-solid transition-[width] duration-150"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+              <p className="mt-2 text-center text-[11px] font-medium text-white/95 drop-shadow">
+                {progress > 0
+                  ? "Hold still — taking your photo automatically"
+                  : "Keep your face inside the circle"}
+              </p>
+            </div>
+          </>
+        )}
+
+        {drag && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-brand-solid/25">
+            <span className="rounded-full bg-surface-900 px-4 py-2 text-xs font-semibold text-text-primary shadow-sm">
+              Drop photo to upload
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => void capturePhoto()}
+          disabled={cameraState !== "ready"}
+          className="btn btn-secondary disabled:opacity-50"
+        >
+          <IconCamera size={16} /> Capture now
+        </button>
+        <button
+          type="button"
+          onClick={() => galleryRef.current?.click()}
+          className="btn btn-secondary"
+        >
+          <IconUpload size={16} /> Upload photo
+        </button>
+      </div>
+      <p className="mt-3 text-center text-xs leading-5 text-text-muted">
+        The photo is taken automatically once your face is centered and clearly visible. You can
+        also drag &amp; drop an image here.
+      </p>
     </div>
   );
 }
@@ -849,16 +1520,10 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
             ))}
           </div>
 
-          <UploadZone
-            label="Your selfie"
-            hint="Face the camera with your full face visible. No sunglasses or face coverings."
-            icon={<IconFace size={22} />}
+          <SelfieCapture
             preview={selfie}
             onFile={f => replacePreview(setSelfie, f)}
             onRemove={() => clearPreview(setSelfie)}
-            capture="user"
-            actionLabel="Take selfie"
-            galleryLabel="Upload photo"
           />
 
           <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row">

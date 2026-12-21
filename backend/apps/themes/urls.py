@@ -13,17 +13,22 @@ router.register(r"themes", views.ThemeViewSet, basename="theme")
 router.register(r"templates", views.TemplateViewSet, basename="template")
 
 urlpatterns = [
-    path("", include(router.urls)),
-    # Payment verification
+    # Explicit template routes come before the router: the router's detail
+    # pattern (`templates/<slug>/`) would otherwise capture `templates/webhook/`.
+    path(
+        "templates/packages/<uuid:template_id>/file/",
+        views.template_package_download,
+        name="template-package-download",
+    ),
     path(
         "templates/purchases/<uuid:purchase_id>/verify/",
         verify_purchase,
-        name="verify-template-purchase"
+        name="verify-template-purchase",
     ),
-    # Fapshi webhook for template purchases
     path(
         "templates/webhook/",
         template_purchase_webhook,
-        name="template-purchase-webhook"
+        name="template-purchase-webhook",
     ),
+    path("", include(router.urls)),
 ]

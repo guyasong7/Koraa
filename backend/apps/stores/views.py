@@ -56,7 +56,11 @@ class StoreListCreateView(generics.ListCreateAPIView):
             return Store.objects.none()
         # Shared stores appear here the moment the invite is accepted — this
         # list is the "stores menu" a teammate sees.
-        return accessible_stores(self.request.user).order_by("-created_at")
+        return (
+            accessible_stores(self.request.user)
+            .select_related("template_applied")
+            .order_by("-created_at")
+        )
 
     def create(self, request, *args, **kwargs):
         # A new store belongs to the caller's own account. Creating one
@@ -95,7 +99,7 @@ class StoreDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Store.objects.none()
-        return accessible_stores(self.request.user)
+        return accessible_stores(self.request.user).select_related("template_applied")
 
     def destroy(self, request, *args, **kwargs):
         """Hard delete: removes the store and all associated data completely. Owner only."""

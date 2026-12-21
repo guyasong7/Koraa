@@ -69,12 +69,32 @@ class StoreAccessMixin:
         return obj.merchant.business_name if obj.merchant_id else ""
 
 
-class StoreListSerializer(StoreAccessMixin, serializers.ModelSerializer):
+class AppliedTemplateMixin:
+    """The marketplace template currently applied to a store, if any."""
+
+    def get_template_applied(self, obj) -> str | None:
+        return str(obj.template_applied_id) if obj.template_applied_id else None
+
+    def get_template_applied_name(self, obj) -> str | None:
+        applied = obj.template_applied if obj.template_applied_id else None
+        return applied.name if applied is not None else None
+
+    def get_template_applied_slug(self, obj) -> str | None:
+        applied = obj.template_applied if obj.template_applied_id else None
+        return applied.slug if applied is not None else None
+
+
+class StoreListSerializer(
+    AppliedTemplateMixin, StoreAccessMixin, serializers.ModelSerializer
+):
     """Lightweight representation for lists."""
     storefront_url = serializers.CharField(read_only=True)
     is_owner = serializers.SerializerMethodField()
     access_role = serializers.SerializerMethodField()
     shared_by = serializers.SerializerMethodField()
+    template_applied = serializers.SerializerMethodField()
+    template_applied_name = serializers.SerializerMethodField()
+    template_applied_slug = serializers.SerializerMethodField()
 
     class Meta:
         model = Store
@@ -82,17 +102,23 @@ class StoreListSerializer(StoreAccessMixin, serializers.ModelSerializer):
             "id", "name", "slug", "tagline", "logo", "status",
             "currency", "country", "storefront_url", "created_at",
             "is_owner", "access_role", "shared_by",
+            "template_applied", "template_applied_name", "template_applied_slug",
         ]
         read_only_fields = fields
 
 
-class StoreDetailSerializer(StoreAccessMixin, serializers.ModelSerializer):
+class StoreDetailSerializer(
+    AppliedTemplateMixin, StoreAccessMixin, serializers.ModelSerializer
+):
     """Full representation for detail views."""
     storefront_url = serializers.CharField(read_only=True)
     is_live = serializers.BooleanField(read_only=True)
     is_owner = serializers.SerializerMethodField()
     access_role = serializers.SerializerMethodField()
     shared_by = serializers.SerializerMethodField()
+    template_applied = serializers.SerializerMethodField()
+    template_applied_name = serializers.SerializerMethodField()
+    template_applied_slug = serializers.SerializerMethodField()
 
     class Meta:
         model = Store
@@ -107,6 +133,7 @@ class StoreDetailSerializer(StoreAccessMixin, serializers.ModelSerializer):
             "seo_title", "seo_description",
             "storefront_url", "created_at", "updated_at",
             "is_owner", "access_role", "shared_by",
+            "template_applied", "template_applied_name", "template_applied_slug",
         ]
         read_only_fields = ["id", "slug", "domain_verified", "published_at", "created_at", "updated_at"]
 

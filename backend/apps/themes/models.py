@@ -13,6 +13,7 @@ Extended to support:
 - Template versions
 """
 
+import secrets
 import uuid
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -88,9 +89,15 @@ class Template(models.Model):
     """
 
     class TemplateType(models.TextChoices):
-        OFFICIAL = "official", _("Official")  # Created by Koraa team
-        COMMUNITY = "community", _("Community")  # Open source, free
-        PREMIUM = "premium", _("Premium")  # Paid marketplace template
+        FULL_SITE = "full_site", _("Full Site")
+        LANDING_PAGE = "landing_page", _("Landing Page")
+        PRODUCT_PAGE = "product_page", _("Product Page")
+        CHECKOUT = "checkout", _("Checkout")
+
+    class ScanStatus(models.TextChoices):
+        PENDING = "pending", _("Pending scan")
+        CLEAN = "clean", _("Clean")
+        REJECTED = "rejected", _("Rejected")
 
     class Status(models.TextChoices):
         DRAFT = "draft", _("Draft")
@@ -115,7 +122,7 @@ class Template(models.Model):
         _("template type"),
         max_length=20,
         choices=TemplateType.choices,
-        default=TemplateType.COMMUNITY
+        default=TemplateType.FULL_SITE
     )
     category = models.CharField(
         _("category"),
@@ -129,6 +136,8 @@ class Template(models.Model):
     thumbnail = models.ImageField(
         _("thumbnail"),
         upload_to="templates/thumbnails/",
+        blank=True,
+        null=True,
         help_text="Main preview image (recommended: 1200x800)"
     )
     screenshots = models.JSONField(
@@ -139,15 +148,19 @@ class Template(models.Model):
     )
     demo_url = models.URLField(_("demo URL"), blank=True)
 
-    # Package
-    package_url = models.URLField(
-        _("package URL"),
-        help_text="S3/R2 URL to template package (zip)"
-    )
+    # Package. Merchants upload a ZIP that is scanned, sanitised and rebuilt
+    # before it is stored; the original upload is never kept. `package_url`
+    # remains only for legacy rows and is never exposed publicly.
+    package_url = models.URLField(_("package URL"), blank=True, default="")
     package_hash = models.CharField(
-        _("package hash"),
-        max_length=64,
-        help_text="SHA256 hash of package"
+        _("package hash"), max_length=64, blank=True, default=""
+    )
+    package_file = models.FileField(
+        _("package file"),
+        upload_to="templates/packages/",
+        blank=True,
+        null=True,
+        help_text="Sanitised template ZIP produced by the security scanner",
     )
     version = models.CharField(_("version"), max_length=20, default="1.0.0")
 
@@ -197,6 +210,24 @@ class Template(models.Model):
         default=dict,
         blank=True
     )
+    section_presets = models.JSONField(
+        _("section presets"),
+        default=list,
+        blank=True,
+        help_text="Ordered homepage sections shipped with the template",
+    )
+
+    # Package security scan
+    scan_status = models.CharField(
+        _("scan status"),
+        max_length=20,
+        choices=ScanStatus.choices,
+        default=ScanStatus.PENDING,
+    )
+    scan_report = models.JSONField(
+        _("scan report"), default=dict, blank=True
+    )
+    scanned_at = models.DateTimeField(_("scanned at"), null=True, blank=True)
 
     # Features
     features = models.JSONField(
@@ -285,8 +316,21 @@ class TemplateVersion(models.Model):
         return f"{self.template.name} v{self.version}"
 
 
+def generate_license_key() -> str:
+    """A unique, human-readable licence key for a template purchase."""
+    return "KORAA-" + "-".join(
+        "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(4))
+        for _ in range(3)
+    )
+
+
 class TemplatePurchase(models.Model):
     """Record of template purchases."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        COMPLETED = "completed", _("Completed")
+        FAILED = "failed", _("Failed")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     template = models.ForeignKey(
@@ -323,6 +367,10 @@ class TemplatePurchase(models.Model):
         related_name="template_purchases"
     )
 
+    status = models.CharField(
+        _("status"), max_length=20, choices=Status.choices, default=Status.PENDING
+    )
+
     # License
     license_key = models.CharField(
         _("license key"),
@@ -340,6 +388,17 @@ class TemplatePurchase(models.Model):
         verbose_name_plural = _("template purchases")
         ordering = ["-purchased_at"]
         unique_together = [["template", "user"]]
+
+    def save(self, *args, **kwargs):
+        if not self.license_key:
+            for _ in range(10):
+                candidate = generate_license_key()
+                if not TemplatePurchase.objects.filter(license_key=candidate).exclude(pk=self.pk).exists():
+                    self.license_key = candidate
+                    break
+            else:  # pragma: no cover - collision at 10 tries is effectively impossible
+                self.license_key = f"KORAA-{uuid.uuid4().hex[:16].upper()}"
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.user.email} → {self.template.name}"

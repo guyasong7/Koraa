@@ -642,6 +642,10 @@ export interface Store {
   access_role?: string;
   /** The owner's business name. Empty on your own stores. */
   shared_by?: string;
+  /** Marketplace template currently applied to this store. */
+  template_applied?: string | null;
+  template_applied_name?: string | null;
+  template_applied_slug?: string | null;
 }
 
 export interface ProductCreateData {
@@ -1405,77 +1409,226 @@ export interface ShowcaseStore {
 
 // ─── Templates ────────────────────────────────────────────────────────────
 
+export type TemplateType = "full_site" | "landing_page" | "product_page" | "checkout";
+export type TemplateStatus =
+  | "draft"
+  | "pending_review"
+  | "approved"
+  | "rejected"
+  | "archived";
+export type TemplateScanStatus = "pending" | "clean" | "rejected";
+
+export interface TemplateAuthor {
+  id: string;
+  email: string;
+  full_name: string;
+  first_name: string;
+  last_name: string;
+}
+
 export interface Template {
   id: string;
   slug: string;
   name: string;
   description: string;
-  thumbnail: string | null;
-  preview_images: string[];
-  demo_url: string | null;
-  price: number;
-  currency: string;
-  is_free: boolean;
-  is_featured: boolean;
-  is_verified: boolean;
-  template_type: "full_site" | "landing_page" | "product_page" | "checkout";
+  author: TemplateAuthor;
+  template_type: TemplateType;
   category: string;
   tags: string[];
-  author: {
-    id: string;
-    username?: string;
-    email?: string;
-    first_name?: string;
-    last_name?: string;
-    full_name?: string;
-  };
-  rating_average: number;
-  rating_count: number;
+  thumbnail: string | null;
+  demo_url: string;
+  version: string;
+  is_free: boolean;
+  /** Decimal string from DRF, e.g. "5000.00". */
+  price: string;
+  currency: string;
+  status: TemplateStatus;
+  scan_status: TemplateScanStatus;
+  is_featured: boolean;
+  is_verified: boolean;
   downloads: number;
   installations: number;
+  rating_average: number;
+  rating_count: number;
+  features: string[];
+  is_purchased: boolean;
+  is_author: boolean;
+  created_at: string;
+  published_at: string | null;
+}
+
+export interface TemplateScanFile {
+  path?: string;
+  name?: string;
+  size?: number;
+  kind?: string;
+  status?: string;
+  sha256?: string;
+}
+
+export interface TemplateScanReport {
+  status?: string;
+  errors?: string[];
+  warnings?: string[];
+  files?: TemplateScanFile[];
+  checks?: Record<string, string>;
+  manifest?: Record<string, unknown>;
+  scanner_version?: string;
+  scanned_at?: string;
+}
+
+export interface TemplateSectionPreset {
+  type: string;
+  order: number;
+  enabled: boolean;
+  settings: Record<string, unknown>;
+}
+
+export interface TemplateDetail extends Template {
+  screenshots: string[];
+  scan_report: TemplateScanReport | null;
+  scanned_at: string | null;
+  config_schema: Record<string, unknown>;
+  default_config: Record<string, unknown>;
+  section_presets: TemplateSectionPreset[];
+  requirements: Record<string, unknown>;
+  repository_url: string;
+  homepage_url: string;
+  documentation_url: string;
+  latest_version: {
+    version: string;
+    changelog: string;
+    created_at: string;
+  } | null;
+  review_summary: {
+    total: number;
+    average: number;
+    breakdown: Record<string, number>;
+  };
+  updated_at: string;
+}
+
+export interface TemplatePurchase {
+  id: string;
+  template: Template;
+  store: string | null;
+  /** Decimal string from DRF. */
+  amount_paid: string;
+  currency: string;
+  status: "pending" | "completed" | "failed";
+  license_key: string;
+  purchased_at: string;
+}
+
+export interface TemplateAcquireResult {
+  detail: string;
+  status: string;
+  purchase_id?: string;
+  purchase?: TemplatePurchase;
+  transaction_id?: string | null;
+  external_id?: string | null;
+  amount?: number;
+  currency?: string;
+  message?: string;
+  unavailable?: boolean;
+  reused?: boolean;
+  license_key?: string;
+}
+
+export interface TemplateVerifyResult {
+  purchase_id: string;
+  status: "pending" | "completed" | "failed";
+  template_id: string;
+  template: string;
+  template_slug: string;
+  amount: number;
+  currency: string;
+  license_key: string;
+  store_id: string | null;
+  message?: string;
+  payment_status?: string;
+}
+
+export interface TemplateDownload {
+  download_url: string;
+  expires_in: number;
+  version: string;
+  package_hash: string;
+  size: number | null;
+  filename: string;
+}
+
+export interface ApplyTemplateResult {
+  message: string;
+  status: "applied";
+  template: Template;
+  template_id: string;
+  template_name: string;
+  template_slug: string;
+  store_id: string;
+  storefront_url: string;
+  preview_url: string;
+  config: Record<string, unknown>;
+  sections: Array<Record<string, unknown>>;
+  published: boolean;
+}
+
+export interface TemplateReview {
+  id: string;
+  user: TemplateAuthor;
+  rating: number;
+  title: string;
+  comment: string;
+  is_verified_purchase: boolean;
   created_at: string;
   updated_at: string;
-  published_at?: string;
-  is_purchased?: boolean;
-  features: string[];
-  compatible_with: string[];
 }
 
 export interface TemplateCreateData {
-  name: string;
-  description: string;
+  source_files: File;
+  name?: string;
+  description?: string;
   price?: number;
   currency?: string;
-  template_type: "full_site" | "landing_page" | "product_page" | "checkout";
+  is_free?: boolean;
+  template_type?: TemplateType;
   category?: string;
   tags?: string[];
+  features?: string[];
+  version?: string;
   demo_url?: string;
+  homepage_url?: string;
+  documentation_url?: string;
+  repository_url?: string;
   thumbnail?: File;
   preview_images?: File[];
-  source_files?: File;
 }
 
 export const templateApi = {
-  list: (params?: Record<string, any>) => api.get<Paginated<Template>>("/templates/", { params }),
-  get: (slug: string) => api.get<Template>(`/templates/${slug}/`),
-  create: (data: TemplateCreateData) => {
-    const fd = new FormData();
-    Object.entries(data).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        if (key === "preview_images" && Array.isArray(value)) {
-          value.forEach((file) => fd.append("preview_images", file));
-        } else if (value instanceof File) {
-          fd.append(key, value);
-        } else if (Array.isArray(value)) {
-          fd.append(key, JSON.stringify(value));
-        } else {
-          fd.append(key, String(value));
-        }
-      }
-    });
-    return api.post<Template>("/templates/", fd);
-  },
-  purchase: (slug: string) => api.post(`/templates/${slug}/purchase/`),
+  list: (params?: Record<string, string | undefined>) =>
+    api.get<Paginated<Template>>("/templates/", { params }),
+  get: (slug: string) => api.get<TemplateDetail>(`/templates/${slug}/`),
+  create: (data: FormData) => api.post<TemplateDetail>("/templates/", data),
+  /** Obtain a free template or start a paid Fapshi purchase. */
+  purchase: (
+    slug: string,
+    payload: { phone?: string; store_id?: string } = {}
+  ) => api.post<TemplateAcquireResult>(`/templates/${slug}/purchase/`, payload),
+  /** Ask Fapshi whether a pending purchase settled. */
+  verifyPurchase: (purchaseId: string) =>
+    api.get<TemplateVerifyResult>(
+      `/templates/purchases/${purchaseId}/verify/`
+    ),
+  /** Issue a short-lived signed URL for the sanitised package. */
+  download: (slug: string) =>
+    api.get<TemplateDownload>(`/templates/${slug}/download/`),
+  myTemplates: () => api.get<TemplatePurchase[]>("/templates/my_templates/"),
+  myUploads: () =>
+    api.get<Paginated<Template> | Template[]>("/templates/my_uploads/"),
+  reviews: (slug: string) =>
+    api.get<TemplateReview[]>(`/templates/${slug}/reviews/`),
   apply: (storeId: string, templateId: string) =>
-    api.post(`/stores/${storeId}/apply-template/`, { template_id: templateId }),
+    api.post<ApplyTemplateResult>(`/stores/${storeId}/apply-template/`, {
+      template_id: templateId,
+    }),
 };

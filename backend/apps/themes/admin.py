@@ -2,17 +2,21 @@
 Themes admin.
 """
 
-from django.contrib import admin
-from django.utils.html import format_html
+import json
+
+from django.contrib import admin, messages
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
+from apps.common.media_urls import signed_media_url
 from apps.themes.models import (
-    Theme,
     Template,
-    TemplateVersion,
     TemplatePurchase,
     TemplateReview,
+    TemplateVersion,
+    Theme,
 )
 
 
@@ -47,7 +51,13 @@ class TemplateVersionInline(admin.TabularInline):
 
 @admin.register(Template)
 class TemplateAdmin(admin.ModelAdmin):
-    """Admin for custom templates."""
+    """Admin for marketplace templates.
+
+    A template's design payload (config, sections, package) is produced by the
+    upload scanner and is read-only here: editing it by hand would bypass the
+    validation every other path goes through. Staff moderate metadata, pricing
+    and visibility, and can only approve templates whose scan is clean.
+    """
 
     list_display = [
         "name",
@@ -56,6 +66,7 @@ class TemplateAdmin(admin.ModelAdmin):
         "template_type",
         "category",
         "status",
+        "scan_status",
         "price_display",
         "rating_display",
         "downloads",
@@ -66,6 +77,7 @@ class TemplateAdmin(admin.ModelAdmin):
     ]
     list_filter = [
         "status",
+        "scan_status",
         "template_type",
         "category",
         "is_free",
@@ -85,6 +97,14 @@ class TemplateAdmin(admin.ModelAdmin):
         "updated_at",
         "thumbnail_preview",
         "author_link",
+        "package_file",
+        "package_hash",
+        "package_url",
+        "scan_status",
+        "scan_report_display",
+        "scanned_at",
+        "default_config",
+        "section_presets",
     ]
     fieldsets = (
         ("Basic Info", {
@@ -113,12 +133,20 @@ class TemplateAdmin(admin.ModelAdmin):
         }),
         ("Package", {
             "fields": (
-                "package_url",
+                "package_file",
                 "package_hash",
+                "package_url",
                 "version",
                 "repository_url",
                 "homepage_url",
                 "documentation_url",
+            )
+        }),
+        ("Security scan", {
+            "fields": (
+                "scan_status",
+                "scanned_at",
+                "scan_report_display",
             )
         }),
         ("Pricing", {
@@ -133,12 +161,14 @@ class TemplateAdmin(admin.ModelAdmin):
                 "status",
                 "is_featured",
                 "is_verified",
+                "published_at",
             )
         }),
-        ("Configuration", {
+        ("Design payload (scanner-validated)", {
             "fields": (
-                "config_schema",
                 "default_config",
+                "section_presets",
+                "config_schema",
                 "features",
                 "requirements",
             ),
@@ -156,12 +186,16 @@ class TemplateAdmin(admin.ModelAdmin):
             "fields": (
                 "created_at",
                 "updated_at",
-                "published_at",
             )
         }),
     )
     inlines = [TemplateVersionInline]
-    actions = ["approve_templates", "feature_templates", "verify_templates"]
+    actions = [
+        "approve_templates",
+        "reject_templates",
+        "feature_templates",
+        "verify_templates",
+    ]
 
     def author_link(self, obj):
         """Link to author."""
@@ -190,37 +224,73 @@ class TemplateAdmin(admin.ModelAdmin):
     rating_display.short_description = "Rating"
 
     def thumbnail_preview(self, obj):
-        """Preview thumbnail."""
-        if obj.thumbnail:
+        """Preview thumbnail (presigned for private storage)."""
+        url = signed_media_url(obj.thumbnail)
+        if url:
             return format_html(
-                '<img src="{}" style="max-width: 300px; max-height: 200px;" />',
-                obj.thumbnail.url
+                '<img src="{}" alt="" style="max-width: 300px; max-height: 200px;" />',
+                url,
             )
         return "—"
     thumbnail_preview.short_description = "Thumbnail Preview"
 
-    def approve_templates(self, request, queryset):
-        """Approve selected templates."""
-        from django.utils import timezone
-
-        updated = queryset.update(
-            status=Template.Status.APPROVED,
-            published_at=timezone.now()
+    def scan_report_display(self, obj):
+        """Pretty-printed scan report (never includes uploaded file bytes)."""
+        if not obj.scan_report:
+            return "—"
+        report = dict(obj.scan_report)
+        report.pop("files", None)
+        pretty = json.dumps(report, indent=2, ensure_ascii=False, default=str)
+        return format_html(
+            '<pre style="max-height: 360px; overflow: auto; white-space: pre-wrap; '
+            'font-size: 12px; background: #f8f9fa; padding: 12px; border-radius: 6px;">{}</pre>',
+            pretty,
         )
-        self.message_user(request, f"{updated} template(s) approved.")
-    approve_templates.short_description = "Approve selected templates"
+    scan_report_display.short_description = "Scan report"
+
+    def approve_templates(self, request, queryset):
+        """Approve selected templates only when their security scan is clean."""
+        clean = queryset.filter(scan_status=Template.ScanStatus.CLEAN)
+        skipped = queryset.exclude(scan_status=Template.ScanStatus.CLEAN).count()
+        updated = clean.update(
+            status=Template.Status.APPROVED,
+            published_at=timezone.now(),
+        )
+        if updated:
+            self.message_user(
+                request,
+                f"{updated} clean template(s) approved.",
+                messages.SUCCESS,
+            )
+        if skipped:
+            self.message_user(
+                request,
+                f"{skipped} template(s) skipped because their security scan is "
+                "not clean. Reject or delete them instead.",
+                messages.WARNING,
+            )
+    approve_templates.short_description = "Approve selected clean templates"
+
+    def reject_templates(self, request, queryset):
+        updated = queryset.update(status=Template.Status.REJECTED)
+        self.message_user(request, f"{updated} template(s) rejected.")
+    reject_templates.short_description = "Reject selected templates"
 
     def feature_templates(self, request, queryset):
         """Feature selected templates."""
-        updated = queryset.update(is_featured=True)
+        updated = queryset.filter(scan_status=Template.ScanStatus.CLEAN).update(
+            is_featured=True
+        )
         self.message_user(request, f"{updated} template(s) featured.")
-    feature_templates.short_description = "Feature selected templates"
+    feature_templates.short_description = "Feature selected clean templates"
 
     def verify_templates(self, request, queryset):
         """Verify selected templates."""
-        updated = queryset.update(is_verified=True)
+        updated = queryset.filter(scan_status=Template.ScanStatus.CLEAN).update(
+            is_verified=True
+        )
         self.message_user(request, f"{updated} template(s) verified.")
-    verify_templates.short_description = "Verify selected templates"
+    verify_templates.short_description = "Verify selected clean templates"
 
 
 @admin.register(TemplateVersion)
@@ -248,10 +318,12 @@ class TemplatePurchaseAdmin(admin.ModelAdmin):
         "template_link",
         "amount_paid",
         "currency",
+        "status",
+        "license_key",
         "store_link",
         "purchased_at",
     ]
-    list_filter = ["currency", "purchased_at"]
+    list_filter = ["status", "currency", "purchased_at"]
     search_fields = [
         "user__email",
         "template__name",
@@ -262,6 +334,7 @@ class TemplatePurchaseAdmin(admin.ModelAdmin):
         "user_link",
         "template_link",
         "store_link",
+        "license_key",
         "purchased_at",
     ]
     ordering = ["-purchased_at"]

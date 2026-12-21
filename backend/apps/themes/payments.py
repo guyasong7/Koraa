@@ -8,47 +8,56 @@ Handles:
 - Payment verification
 """
 
+from __future__ import annotations
+
+import logging
+import secrets
 from decimal import Decimal, ROUND_DOWN
-from django.conf import settings
-from django.db import transaction
+
+from django.db import models, transaction
 from django.utils import timezone
 
 from apps.payments.fapshi import (
-    direct_pay,
-    payment_status,
     FapshiError,
     FapshiRejected,
     FapshiUnavailable,
+    STATUS_EXPIRED,
+    STATUS_FAILED,
+    STATUS_SUCCESSFUL,
+    direct_pay,
+    payment_status,
 )
 from apps.themes.models import Template, TemplatePurchase
 
+logger = logging.getLogger(__name__)
 
 # Revenue sharing configuration
 PLATFORM_SHARE = Decimal("0.30")  # 30% to Koraa
 CREATOR_SHARE = Decimal("0.70")  # 70% to creator
 MIN_TEMPLATE_PRICE = Decimal("1000.00")  # 1000 XAF minimum
 
+#: Fapshi status -> PaymentTransaction.status (our lowercase vocabulary).
+_FAPSHI_TO_TXN_STATUS = {
+    "CREATED": "initiated",
+    "PENDING": "pending",
+    "SUCCESSFUL": "successful",
+    "FAILED": "failed",
+    "EXPIRED": "expired",
+}
+
 
 class TemplatePurchaseError(Exception):
     """Template purchase error."""
+
     pass
 
 
 def calculate_revenue_split(total_amount: Decimal) -> dict:
-    """
-    Calculate revenue split for template purchase.
-
-    Args:
-        total_amount: Total purchase amount
-
-    Returns:
-        dict with platform_amount, creator_amount
-    """
+    """Calculate the 30/70 revenue split for a template sale."""
     platform_amount = (total_amount * PLATFORM_SHARE).quantize(
         Decimal("0.01"), rounding=ROUND_DOWN
     )
     creator_amount = total_amount - platform_amount
-
     return {
         "platform_amount": platform_amount,
         "creator_amount": creator_amount,
@@ -56,245 +65,411 @@ def calculate_revenue_split(total_amount: Decimal) -> dict:
     }
 
 
+def _external_ref(purchase: TemplatePurchase) -> str:
+    """A fresh Fapshi-safe reference for each charge attempt.
+
+    Fapshi treats ``externalId`` as a reconciliation reference, not a
+    deduplication key: sending the same one twice charges twice. A retry after
+    a failed attempt is a new charge, so it gets a new reference. The webhook
+    still finds the purchase through ``PaymentTransaction.metadata``.
+    """
+    return f"tpl-{purchase.id.hex[:20]}-{secrets.token_hex(4)}"
+
+
+def _purchase_result(
+    purchase: TemplatePurchase,
+    *,
+    message: str,
+    unavailable: bool = False,
+    reused: bool = False,
+) -> dict:
+    txn = purchase.transaction
+    return {
+        "purchase_id": str(purchase.id),
+        "transaction_id": getattr(txn, "fapshi_trans_id", "") or None,
+        "external_id": getattr(txn, "external_id", None),
+        "amount": float(purchase.amount_paid),
+        "currency": purchase.currency,
+        "status": purchase.status,
+        "message": message,
+        "unavailable": unavailable,
+        "reused": reused,
+    }
+
+
 def initiate_template_purchase(
     template: Template,
     user,
     phone_number: str,
-    store=None
+    store=None,
 ) -> dict:
+    """Initiate (or safely reuse) a Fapshi direct-pay charge for a template.
+
+    Returns a dict describing the purchase state. Raises
+    ``TemplatePurchaseError`` for validation/refusal cases the caller should
+    show to the buyer. A network/outage outcome is returned as pending with
+    ``unavailable=True`` because the charge may or may not exist.
     """
-    Initiate Fapshi payment for template purchase.
-
-    Args:
-        template: Template being purchased
-        user: User making purchase
-        phone_number: User's MTN/Orange phone number
-        store: Optional store this purchase is for
-
-    Returns:
-        dict with transaction info
-
-    Raises:
-        TemplatePurchaseError: If purchase fails
-        FapshiError: If Fapshi request fails
-    """
-
-    # Validate
     if template.is_free:
         raise TemplatePurchaseError("This template is free - no payment needed")
-
+    if template.scan_status != Template.ScanStatus.CLEAN:
+        raise TemplatePurchaseError("This template has not passed the security scan")
     if template.price < MIN_TEMPLATE_PRICE:
         raise TemplatePurchaseError(
             f"Template price must be at least {MIN_TEMPLATE_PRICE} {template.currency}"
         )
 
-    # Check if already purchased
-    if TemplatePurchase.objects.filter(template=template, user=user).exists():
-        raise TemplatePurchaseError("You already own this template")
-
-    # Calculate amounts
-    revenue_split = calculate_revenue_split(template.price)
-
-    # Create purchase record (pending)
-    purchase = TemplatePurchase.objects.create(
-        template=template,
-        user=user,
-        store=store,
-        amount_paid=template.price,
-        currency=template.currency,
+    purchase = (
+        TemplatePurchase.objects.select_related("transaction")
+        .filter(template=template, user=user)
+        .first()
     )
 
-    # Generate external reference
-    external_ref = f"template-{purchase.id}"
+    if purchase and purchase.status == TemplatePurchase.Status.COMPLETED:
+        return _purchase_result(
+            purchase, message="You already own this template.", reused=True
+        )
+
+    # Never charge a second time while a prior attempt may still settle. A
+    # pending transaction with a Fapshi trans id is polled, not replaced.
+    if purchase and purchase.transaction_id:
+        txn = purchase.transaction
+        if txn is not None and txn.fapshi_trans_id and txn.status in (
+            "initiated",
+            "pending",
+        ):
+            return _purchase_result(
+                purchase,
+                message="A payment for this template is already pending. Please approve it on your phone.",
+                reused=True,
+            )
+        if txn is not None and not txn.fapshi_trans_id and txn.status in (
+            "initiated",
+            "pending",
+        ):
+            return _purchase_result(
+                purchase,
+                message=(
+                    "Your previous payment attempt is still unresolved. "
+                    "Please wait a moment and check its status again."
+                ),
+                unavailable=True,
+                reused=True,
+            )
+
+    from apps.payments.models import PaymentTransaction
+
+    if purchase is None:
+        purchase = TemplatePurchase(
+            template=template,
+            user=user,
+            amount_paid=template.price,
+            currency=template.currency,
+            status=TemplatePurchase.Status.PENDING,
+            store=store,
+        )
+        # License generation happens in TemplatePurchase.save().
+        purchase.save()
+    else:
+        purchase.status = TemplatePurchase.Status.PENDING
+        purchase.amount_paid = template.price
+        purchase.currency = template.currency
+        if store is not None:
+            purchase.store = store
+        purchase.save(
+            update_fields=["status", "amount_paid", "currency", "store"]
+        )
+
+    revenue_split = calculate_revenue_split(template.price)
+    external_ref = _external_ref(purchase)
+
+    txn = PaymentTransaction.objects.create(
+        user=user,
+        external_id=external_ref,
+        amount=template.price,
+        currency=template.currency,
+        status="initiated",
+        provider="fapshi",
+        metadata={
+            "template_id": str(template.id),
+            "template_name": template.name,
+            "template_purchase_id": str(purchase.id),
+            "template_slug": template.slug,
+            "user_id": str(user.id),
+            "revenue_split": {
+                "platform": str(revenue_split["platform_amount"]),
+                "creator": str(revenue_split["creator_amount"]),
+            },
+        },
+    )
+    purchase.transaction = txn
+    purchase.save(update_fields=["transaction"])
 
     try:
-        # Initiate Fapshi direct pay
-        result = direct_pay(
+        trans_id = direct_pay(
             amount=template.price,
-            phone_number=phone_number,
+            phone=phone_number,
             external_id=external_ref,
-            message=f"Purchase: {template.name}",
+            name=(getattr(user, "full_name", "") or "")[:100],
+            email=getattr(user, "email", "") or "",
+            message=f"Koraa template: {template.name}"[:200],
+        )
+    except FapshiRejected as exc:
+        txn.status = "failed"
+        txn.fapshi_status = "REJECTED"
+        metadata = dict(txn.metadata or {})
+        metadata["error"] = str(exc)[:300]
+        txn.metadata = metadata
+        txn.save(update_fields=["status", "fapshi_status", "metadata", "updated_at"])
+        purchase.status = TemplatePurchase.Status.FAILED
+        purchase.save(update_fields=["status"])
+        raise TemplatePurchaseError(f"Payment rejected: {exc}") from exc
+    except (FapshiUnavailable, FapshiError) as exc:
+        # The charge may or may not exist. Leave both rows pending/unresolved;
+        # resending could take the buyer's money twice.
+        txn.status = "pending"
+        metadata = dict(txn.metadata or {})
+        metadata["unresolved"] = True
+        metadata["error"] = str(exc)[:300]
+        txn.metadata = metadata
+        txn.save(update_fields=["status", "metadata", "updated_at"])
+        purchase.status = TemplatePurchase.Status.PENDING
+        purchase.save(update_fields=["status"])
+        return _purchase_result(
+            purchase,
+            message=(
+                "Payment service did not respond. We could not confirm the charge; "
+                "please wait and check the purchase status before trying again."
+            ),
+            unavailable=True,
         )
 
-        # Store transaction reference
-        from apps.payments.models import PaymentTransaction
+    if not isinstance(trans_id, str):
+        trans_id = str(trans_id or "")
+    txn.fapshi_trans_id = trans_id
+    txn.fapshi_transaction_id = trans_id
+    txn.fapshi_status = "PENDING"
+    txn.status = "pending"
+    txn.save(
+        update_fields=[
+            "fapshi_trans_id",
+            "fapshi_transaction_id",
+            "fapshi_status",
+            "status",
+            "updated_at",
+        ]
+    )
 
-        txn = PaymentTransaction.objects.create(
-            external_id=external_ref,
-            fapshi_transaction_id=result.get("transId"),
-            amount=template.price,
-            currency=template.currency,
-            status="PENDING",
-            provider="fapshi",
-            metadata={
-                "template_id": str(template.id),
-                "template_purchase_id": str(purchase.id),
-                "user_id": str(user.id),
-                "revenue_split": {
-                    "platform": str(revenue_split["platform_amount"]),
-                    "creator": str(revenue_split["creator_amount"]),
-                },
-            },
-        )
-
-        purchase.transaction = txn
-        purchase.save(update_fields=["transaction"])
-
-        return {
-            "purchase_id": str(purchase.id),
-            "transaction_id": result.get("transId"),
-            "external_id": external_ref,
-            "amount": float(template.price),
-            "currency": template.currency,
-            "status": "PENDING",
-            "message": "Payment initiated. Please approve on your phone.",
-        }
-
-    except FapshiRejected as e:
-        # Payment rejected - delete purchase
-        purchase.delete()
-        raise TemplatePurchaseError(f"Payment rejected: {e}")
-
-    except FapshiUnavailable as e:
-        # Fapshi unavailable - keep purchase as pending
-        raise TemplatePurchaseError(f"Payment service temporarily unavailable: {e}")
+    return _purchase_result(
+        purchase,
+        message="Payment initiated. Please approve it on your phone.",
+    )
 
 
 def verify_template_purchase(purchase_id: str) -> dict:
-    """
-    Verify template purchase payment status.
-
-    Args:
-        purchase_id: TemplatePurchase ID
-
-    Returns:
-        dict with status info
-    """
+    """Ask Fapshi (not the client) whether a template payment settled."""
     try:
         purchase = TemplatePurchase.objects.select_related(
             "transaction", "template", "user"
         ).get(id=purchase_id)
-    except TemplatePurchase.DoesNotExist:
+    except (TemplatePurchase.DoesNotExist, ValueError):
         raise TemplatePurchaseError("Purchase not found")
 
-    if not purchase.transaction:
-        raise TemplatePurchaseError("No transaction associated with purchase")
-
-    # Check Fapshi status
-    try:
-        status_data = payment_status(purchase.transaction.fapshi_transaction_id)
-
-        new_status = status_data.get("status", "PENDING")
-        purchase.transaction.status = new_status
-        purchase.transaction.save(update_fields=["status", "updated_at"])
-
-        # If successful, process revenue split
-        if new_status == "SUCCESSFUL":
-            _process_template_payment_success(purchase)
-
-        return {
+    def _response(status: str, message: str | None = None, fapshi: str | None = None):
+        payload = {
             "purchase_id": str(purchase.id),
-            "status": new_status,
+            "status": status,
+            "template_id": str(purchase.template_id),
             "template": purchase.template.name,
+            "template_slug": purchase.template.slug,
             "amount": float(purchase.amount_paid),
+            "currency": purchase.currency,
+            "license_key": purchase.license_key,
+            "store_id": str(purchase.store_id) if purchase.store_id else None,
         }
+        if message:
+            payload["message"] = message
+        if fapshi:
+            payload["payment_status"] = fapshi
+        return payload
 
-    except FapshiUnavailable as e:
-        return {
-            "purchase_id": str(purchase.id),
-            "status": "UNKNOWN",
-            "message": "Payment status unavailable, try again later",
-        }
+    if purchase.status == TemplatePurchase.Status.COMPLETED:
+        return _response("completed", "Payment confirmed.")
+    if purchase.status == TemplatePurchase.Status.FAILED:
+        return _response("failed", "This payment failed. You can try again.")
+
+    txn = purchase.transaction
+    if txn is None:
+        return _response("pending", "Waiting for payment to be initiated.")
+    if txn.status == "successful":
+        _process_template_payment_success(purchase)
+        purchase.refresh_from_db()
+        return _response("completed", "Payment confirmed.", STATUS_SUCCESSFUL)
+    if not txn.fapshi_trans_id:
+        return _response(
+            "pending",
+            "Payment is still being confirmed. Please check again shortly.",
+        )
+
+    try:
+        fapshi_status = payment_status(txn.fapshi_trans_id)
+    except (FapshiUnavailable, FapshiError) as exc:
+        logger.info("Template purchase %s status unavailable: %s", purchase.id, exc)
+        return _response(
+            "pending",
+            "Payment status is temporarily unavailable. Please try again shortly.",
+        )
+
+    txn.status = _FAPSHI_TO_TXN_STATUS.get(fapshi_status, "pending")
+    txn.fapshi_status = fapshi_status
+    if fapshi_status == STATUS_SUCCESSFUL and txn.settled_at is None:
+        txn.settled_at = timezone.now()
+    txn.save(
+        update_fields=["status", "fapshi_status", "settled_at", "updated_at"]
+    )
+
+    if fapshi_status == STATUS_SUCCESSFUL:
+        _process_template_payment_success(purchase)
+        purchase.refresh_from_db()
+        return _response("completed", "Payment confirmed.", fapshi_status)
+    if fapshi_status in (STATUS_FAILED, STATUS_EXPIRED):
+        purchase.status = TemplatePurchase.Status.FAILED
+        purchase.save(update_fields=["status"])
+        return _response(
+            "failed",
+            "Payment was not completed. You can try again.",
+            fapshi_status,
+        )
+    return _response(
+        "pending", "Waiting for approval on your phone.", fapshi_status
+    )
 
 
 @transaction.atomic
 def _process_template_payment_success(purchase: TemplatePurchase):
-    """
-    Process successful template payment.
-    - Mark purchase as complete
-    - Calculate and record revenue split
-    - Update template stats
-    """
-
-    # Already processed?
-    if purchase.transaction.metadata.get("processed"):
-        return
-
-    # Calculate revenue split
-    revenue_split = calculate_revenue_split(purchase.amount_paid)
-
-    # Create revenue split records (for future payout tracking)
+    """Mark a paid purchase complete and record its revenue split once."""
     from apps.payments.models import RevenueSplit
 
-    # Platform share
-    RevenueSplit.objects.create(
-        transaction=purchase.transaction,
-        recipient_type="platform",
-        amount=revenue_split["platform_amount"],
-        currency=purchase.currency,
+    locked = (
+        TemplatePurchase.objects.select_for_update()
+        .select_related("transaction", "template", "template__author", "user")
+        .get(pk=purchase.pk)
     )
+    txn = locked.transaction
+    if locked.status == TemplatePurchase.Status.COMPLETED and (
+        txn is None or (txn.metadata or {}).get("processed")
+    ):
+        return
 
-    # Creator share
-    RevenueSplit.objects.create(
-        transaction=purchase.transaction,
-        recipient=purchase.template.author,
-        recipient_type="creator",
-        amount=revenue_split["creator_amount"],
-        currency=purchase.currency,
-        metadata={
-            "template_id": str(purchase.template.id),
-            "template_name": purchase.template.name,
-        },
-    )
+    if txn is not None:
+        txn.status = "successful"
+        txn.fapshi_status = STATUS_SUCCESSFUL
+        if txn.settled_at is None:
+            txn.settled_at = timezone.now()
+        metadata = dict(txn.metadata or {})
+        already_processed = bool(metadata.get("processed"))
+        metadata["processed"] = True
+        metadata["processed_at"] = metadata.get(
+            "processed_at", timezone.now().isoformat()
+        )
+        txn.metadata = metadata
+        txn.save(
+            update_fields=[
+                "status",
+                "fapshi_status",
+                "settled_at",
+                "metadata",
+                "updated_at",
+            ]
+        )
 
-    # Update transaction metadata
-    purchase.transaction.metadata["processed"] = True
-    purchase.transaction.metadata["processed_at"] = timezone.now().isoformat()
-    purchase.transaction.save(update_fields=["metadata"])
+        if not already_processed and not RevenueSplit.objects.filter(
+            transaction=txn
+        ).exists():
+            revenue_split = calculate_revenue_split(locked.amount_paid)
+            RevenueSplit.objects.create(
+                transaction=txn,
+                recipient_type="platform",
+                amount=revenue_split["platform_amount"],
+                currency=locked.currency,
+            )
+            RevenueSplit.objects.create(
+                transaction=txn,
+                recipient=locked.template.author,
+                recipient_type="creator",
+                amount=revenue_split["creator_amount"],
+                currency=locked.currency,
+                metadata={
+                    "template_id": str(locked.template_id),
+                    "template_name": locked.template.name,
+                    "template_purchase_id": str(locked.id),
+                },
+            )
 
-    # Update template stats
-    Template.objects.filter(pk=purchase.template.pk).update(
-        downloads=models.F("downloads") + 1
-    )
+    if locked.status != TemplatePurchase.Status.COMPLETED:
+        locked.status = TemplatePurchase.Status.COMPLETED
+        locked.save(update_fields=["status"])
 
 
 def handle_template_purchase_webhook(webhook_data: dict) -> dict:
-    """
-    Handle Fapshi webhook for template purchase.
+    """Process a Fapshi webhook for a template purchase.
 
-    Args:
-        webhook_data: Webhook payload from Fapshi
-
-    Returns:
-        dict with processing result
+    The payload is only used to find the transaction. The authoritative status
+    is always re-fetched from Fapshi so a forged or stale webhook cannot settle
+    an unpaid purchase.
     """
     from apps.payments.models import PaymentTransaction
 
-    external_id = webhook_data.get("externalId")
-    status = webhook_data.get("status")
-    trans_id = webhook_data.get("transId")
+    external_id = (webhook_data or {}).get("externalId")
+    trans_id = (webhook_data or {}).get("transId")
+    txn = None
+    if external_id:
+        txn = PaymentTransaction.objects.filter(external_id=external_id).first()
+    if txn is None and trans_id:
+        txn = PaymentTransaction.objects.filter(fapshi_trans_id=trans_id).first()
+    if txn is None:
+        return {"status": "ignored"}
 
-    # Find transaction
+    purchase = (
+        TemplatePurchase.objects.select_related("transaction")
+        .filter(transaction=txn)
+        .first()
+    )
+    if purchase is None:
+        return {"status": "ignored"}
+
+    lookup_trans_id = txn.fapshi_trans_id or trans_id
+    if not lookup_trans_id:
+        return {"status": "deferred"}
     try:
-        txn = PaymentTransaction.objects.select_related(
-            "template_purchases"
-        ).get(external_id=external_id)
-    except PaymentTransaction.DoesNotExist:
-        return {"error": "Transaction not found"}
+        fapshi_status = payment_status(lookup_trans_id)
+    except FapshiError as exc:
+        logger.info("Template webhook deferred for txn %s: %s", txn.pk, exc)
+        return {"status": "deferred"}
 
-    # Update status
-    txn.status = status
-    txn.fapshi_transaction_id = trans_id
-    txn.save(update_fields=["status", "fapshi_transaction_id", "updated_at"])
+    txn.status = _FAPSHI_TO_TXN_STATUS.get(fapshi_status, "pending")
+    txn.fapshi_status = fapshi_status
+    if trans_id and not txn.fapshi_trans_id:
+        txn.fapshi_trans_id = str(trans_id)
+        txn.fapshi_transaction_id = str(trans_id)
+    if fapshi_status == STATUS_SUCCESSFUL and txn.settled_at is None:
+        txn.settled_at = timezone.now()
+    txn.save(
+        update_fields=[
+            "status",
+            "fapshi_status",
+            "fapshi_trans_id",
+            "fapshi_transaction_id",
+            "settled_at",
+            "updated_at",
+        ]
+    )
 
-    # Process if successful
-    if status == "SUCCESSFUL":
-        purchase = txn.template_purchases.first()
-        if purchase:
-            _process_template_payment_success(purchase)
+    if fapshi_status == STATUS_SUCCESSFUL:
+        _process_template_payment_success(purchase)
+    elif fapshi_status in (STATUS_FAILED, STATUS_EXPIRED):
+        if purchase.status != TemplatePurchase.Status.COMPLETED:
+            purchase.status = TemplatePurchase.Status.FAILED
+            purchase.save(update_fields=["status"])
 
     return {"status": "processed"}
-
-
-# Import after functions are defined
-from django.db import models
