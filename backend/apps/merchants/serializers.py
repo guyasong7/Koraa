@@ -1,8 +1,19 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
+from apps.common.media_urls import signed_media_url
 from .models import Merchant, MerchantIdentity, MerchantStaff, MerchantPayoutAccount
 
 User = get_user_model()
+
+#: Identity documents live on a private S3 prefix. Reads swap their unsigned URL
+#: for a presigned one so the merchant dashboard can preview what was uploaded;
+#: writes still go through the ordinary FileField upload path.
+KYC_DOCUMENT_FIELDS = (
+    "id_document",
+    "id_document_back",
+    "selfie_with_id",
+    "business_document",
+)
 
 class MerchantIdentitySerializer(serializers.ModelSerializer):
     class Meta:
@@ -24,6 +35,16 @@ class MerchantIdentitySerializer(serializers.ModelSerializer):
             "last_name", "document_type", "document_number", "warnings",
             "face_match_status", "face_match_score",
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        for field_name in KYC_DOCUMENT_FIELDS:
+            fieldfile = getattr(instance, field_name, None)
+            if fieldfile:
+                url = signed_media_url(fieldfile)
+                if url:
+                    data[field_name] = url
+        return data
 
 
 class MerchantSerializer(serializers.ModelSerializer):

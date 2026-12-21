@@ -46,12 +46,15 @@ class MerchantIdentityAdmin(ImagePreviewAdminMixin, admin.ModelAdmin):
     # the face in the selfie. Answering it needs both on screen at once, and the
     # admin stacks fields vertically — so the documents also get one readonly row
     # that puts them side by side, above the upload controls that can replace
-    # them.
-    selfie_preview = image_preview("selfie_with_id", label="Selfie with ID", max_side=32)
+    # them. The list also shows front, back and selfie thumbnails so a reviewer
+    # can scan the queue without opening every row.
+    id_front_preview = image_preview("id_document", label="ID front", max_side=40)
+    id_back_preview = image_preview("id_document_back", label="ID back", max_side=40)
+    selfie_preview = image_preview("selfie_with_id", label="Selfie", max_side=40)
 
     @admin.display(description="Documents, side by side")
     def document_row(self, obj):
-        """The three identity documents in one row, each linked to full size."""
+        """The identity documents in one row, each linked to full size."""
         cells = []
         for field_name, caption in (
             ("id_document", "ID front"),
@@ -60,7 +63,7 @@ class MerchantIdentityAdmin(ImagePreviewAdminMixin, admin.ModelAdmin):
             ("business_document", "Business document"),
         ):
             thumb = thumbnail_html(
-                getattr(obj, field_name, None), max_side=260, require_image_suffix=True
+                getattr(obj, field_name, None), max_side=320, require_image_suffix=True
             )
             if not thumb:
                 # Either nothing uploaded, or a PDF — which the upload control
@@ -69,7 +72,7 @@ class MerchantIdentityAdmin(ImagePreviewAdminMixin, admin.ModelAdmin):
             cells.append(
                 format_html(
                     '<figure style="margin:0;text-align:center;">{}'
-                    '<figcaption style="font-size:11px;color:#666;margin-top:4px;">'
+                    '<figcaption style="font-size:12px;font-weight:600;color:#555;margin-top:6px;">'
                     "{}</figcaption></figure>",
                     thumb,
                     caption,
@@ -78,12 +81,20 @@ class MerchantIdentityAdmin(ImagePreviewAdminMixin, admin.ModelAdmin):
         if not cells:
             return EMPTY
         return format_html(
-            '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">'
+            '<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;">'
             "{}</div>",
             mark_safe("".join(cells)),
         )
 
-    list_display = ("selfie_preview", "merchant", "verification_status", "id_document_verified", "created_at")
+    list_display = (
+        "id_front_preview",
+        "id_back_preview",
+        "selfie_preview",
+        "merchant",
+        "verification_status",
+        "id_document_verified",
+        "created_at",
+    )
     list_editable = ("verification_status", "id_document_verified")
     list_filter = ("verification_status", "id_document_verified", "location_verified", "phone_verified")
     search_fields = ("merchant__business_name", "first_name", "last_name", "document_number")

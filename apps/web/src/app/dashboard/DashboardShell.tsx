@@ -91,6 +91,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   "enquiry-form": "Enquiry Form",
   discounts: "Discounts",
   new: "New",
+  verify: "Verify Identity",
 };
 
 /** Titles for routes where the last segment alone is not the page's name. */

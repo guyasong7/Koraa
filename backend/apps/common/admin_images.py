@@ -40,6 +40,8 @@ from django.db import models
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
+from apps.common.media_urls import signed_media_url
+
 #: Suffixes a browser will render in an <img>. Checked for FileField, which can
 #: hold anything — a merchant may upload a PDF scan of a business licence, and an
 #: <img> pointed at a PDF is a broken-image icon, strictly worse than the link
@@ -64,13 +66,13 @@ def file_url(fieldfile) -> str | None:
     - Storage errors: the S3/R2 backend needs settings to build a URL and raises
       if they are absent, so a bucket-backed field on a box configured for local
       media must not take the admin down with it.
+
+    S3/R2 URLs are presigned here. Identity documents live under a private
+    prefix, so the storage's unsigned URL is a 403 and the admin would render a
+    broken image even though the upload succeeded. Signing in the admin only
+    leaves public storefront media on its cacheable unsigned URLs.
     """
-    if not fieldfile:
-        return None
-    try:
-        return fieldfile.url
-    except Exception:  # noqa: BLE001 — see docstring: every case is "no preview".
-        return None
+    return signed_media_url(fieldfile)
 
 
 def looks_like_image(url: str) -> bool:

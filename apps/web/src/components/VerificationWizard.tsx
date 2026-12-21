@@ -25,9 +25,6 @@ interface FilePreview {
   url: string;
 }
 
-const BRAND = "var(--brand-500, #f97316)";
-const BRAND_LIGHT = "var(--brand-tint, rgba(249,115,22,0.08))";
-
 const MAX_UPLOAD_EDGE = 2048;
 const JPEG_QUALITY = 0.85;
 const SKIP_COMPRESSION_BYTES = 1.5 * 1024 * 1024;
@@ -37,6 +34,11 @@ function replaceExtensionWithJpg(name: string): string {
   if (/\.(jpe?g)$/i.test(name)) return name;
   const base = name.replace(/\.[^.]+$/, "");
   return `${base || "document"}.jpg`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 async function decodeImageFile(file: File): Promise<{
@@ -129,17 +131,20 @@ async function compressImageForUpload(file: File): Promise<File> {
 
 // ── SVG Icons ─────────────────────────────────────────────────────────────────
 
-function IconShield({ size = 56, color = BRAND }: { size?: number; color?: string }) {
+type IconProps = { size?: number; className?: string };
+
+function IconShield({ size = 24, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <polyline points="9 12 11 14 15 10" />
     </svg>
   );
 }
 
-function IconID({ size = 40, color = "var(--text-secondary,#6b7280)" }: { size?: number; color?: string }) {
+function IconID({ size = 24, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <rect x="2" y="5" width="20" height="14" rx="2" />
       <circle cx="8" cy="12" r="2" />
       <path d="M14 9h4M14 13h2" />
@@ -147,9 +152,9 @@ function IconID({ size = 40, color = "var(--text-secondary,#6b7280)" }: { size?:
   );
 }
 
-function IconPassport({ size = 40, color = "var(--text-secondary,#6b7280)" }: { size?: number; color?: string }) {
+function IconPassport({ size = 24, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <rect x="4" y="2" width="16" height="20" rx="2" />
       <circle cx="12" cy="10" r="3" />
       <path d="M7 17h10M7 20h6" />
@@ -157,212 +162,353 @@ function IconPassport({ size = 40, color = "var(--text-secondary,#6b7280)" }: { 
   );
 }
 
-function IconCamera({ size = 40, color = "var(--text-secondary,#6b7280)" }: { size?: number; color?: string }) {
+function IconCamera({ size = 24, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
       <circle cx="12" cy="13" r="4" />
     </svg>
   );
 }
 
-function IconFace({ size = 48, color = "var(--text-secondary,#6b7280)" }: { size?: number; color?: string }) {
+function IconFace({ size = 24, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="8" r="4" />
       <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
     </svg>
   );
 }
 
-function IconCheck({ size = 16 }: { size?: number }) {
+function IconCheck({ size = 16, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="20 6 9 17 4 12" />
     </svg>
   );
 }
 
-function IconWarning({ size = 14 }: { size?: number }) {
+function IconArrowRight({ size = 16, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-      <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="5" y1="12" x2="19" y2="12" />
+      <polyline points="12 5 19 12 12 19" />
     </svg>
   );
 }
 
-// ── Step dots ─────────────────────────────────────────────────────────────────
-
-function StepDots({ current, total }: { current: number; total: number }) {
+function IconArrowLeft({ size = 16, className }: IconProps) {
   return (
-    <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 24 }}>
-      {Array.from({ length: total }).map((_, i) => (
-        <div key={i} style={{
-          width: i === current ? 24 : 8, height: 8, borderRadius: 999,
-          background: i === current ? BRAND : "var(--border-subtle,rgba(0,0,0,0.12))",
-          transition: "width 0.3s",
-        }} />
-      ))}
-    </div>
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="12 19 5 12 12 5" />
+    </svg>
+  );
+}
+
+function IconLock({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="11" width="18" height="11" rx="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  );
+}
+
+function IconUpload({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  );
+}
+
+function IconInfo({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="16" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12.01" y2="8" />
+    </svg>
+  );
+}
+
+function IconClock({ size = 24, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <polyline points="12 7 12 12 15.5 14" />
+    </svg>
+  );
+}
+
+function IconAlert({ size = 24, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="8" x2="12" y2="12" />
+      <line x1="12" y1="16" x2="12.01" y2="16" />
+    </svg>
+  );
+}
+
+// ── Stepper ───────────────────────────────────────────────────────────────────
+
+function Stepper({
+  steps,
+  current,
+}: {
+  steps: Array<{ key: string; label: string }>;
+  current: number;
+}) {
+  return (
+    <ol className="mb-6 flex items-center gap-2">
+      {steps.map((step, index) => {
+        const complete = index < current;
+        const active = index === current;
+        return (
+          <li
+            key={step.key}
+            className={`flex items-center gap-2 ${index < steps.length - 1 ? "flex-1" : ""}`}
+          >
+            <span
+              className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[11px] font-semibold transition-colors ${
+                complete
+                  ? "border-brand-solid bg-brand-solid text-on-brand-solid"
+                  : active
+                    ? "border-brand-solid bg-brand-tint text-brand-text"
+                    : "border-border bg-surface-950 text-text-muted"
+              }`}
+            >
+              {complete ? <IconCheck size={12} /> : index + 1}
+            </span>
+            <span
+              className={`text-[11px] font-medium sm:text-xs ${
+                active || complete ? "text-text-primary" : "text-text-muted"
+              }`}
+            >
+              {step.label}
+            </span>
+            {index < steps.length - 1 && (
+              <span
+                className={`mx-1 h-px min-w-3 flex-1 ${complete ? "bg-brand-solid" : "bg-border"}`}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
 // ── Upload zone ───────────────────────────────────────────────────────────────
 
 function UploadZone({
-  label, hint, preview, onFile, capture,
+  label,
+  hint,
+  icon,
+  preview,
+  onFile,
+  onRemove,
+  capture,
+  actionLabel,
+  galleryLabel,
 }: {
-  label: string; hint: string; preview: FilePreview | null;
-  onFile: (f: File) => void; capture?: "environment" | "user";
+  label: string;
+  hint: string;
+  icon: React.ReactNode;
+  preview: FilePreview | null;
+  onFile: (f: File) => void;
+  onRemove: () => void;
+  capture?: "environment" | "user";
+  actionLabel: string;
+  galleryLabel: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
 
   const handle = (f: File) => {
-    if (!f.type.startsWith("image/")) { toast.error("Please upload an image file."); return; }
-    if (f.size > 10 * 1024 * 1024) { toast.error("File too large. Max 10 MB."); return; }
+    const looksLikeImage =
+      f.type.startsWith("image/") ||
+      /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name);
+    if (!looksLikeImage) {
+      toast.error("Please choose an image file (JPG, PNG or WEBP).");
+      return;
+    }
+    if (f.size > MAX_ORIGINAL_BYTES) {
+      toast.error("That photo is larger than 10 MB. Please choose a smaller image.");
+      return;
+    }
     onFile(f);
   };
 
+  const openGallery = () => fileRef.current?.click();
+
   return (
     <div>
-      <div
-        onDragOver={e => { e.preventDefault(); setDrag(true); }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={e => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) handle(f); }}
-        style={{
-          border: `2px dashed ${drag ? BRAND : preview ? "var(--success,#22c55e)" : "var(--border-subtle,rgba(0,0,0,0.15))"}`,
-          borderRadius: 16, padding: preview ? 8 : 36, textAlign: "center",
-          background: drag ? BRAND_LIGHT : preview ? "rgba(34,197,94,0.04)" : "var(--surface-800,#fafafa)",
-          transition: "all 0.2s", position: "relative", overflow: "hidden",
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) handle(f);
         }}
-      >
-        <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }}
-          onChange={e => { const f = e.target.files?.[0]; if (f) handle(f); }} />
-        <input ref={camRef} type="file" accept="image/*" capture={capture ?? "environment"} style={{ display: "none" }}
-          onChange={e => { const f = e.target.files?.[0]; if (f) handle(f); }} />
+      />
+      <input
+        ref={camRef}
+        type="file"
+        accept="image/*"
+        capture={capture ?? "environment"}
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) handle(f);
+        }}
+      />
 
-        {preview ? (
-          <div style={{ position: "relative" }}>
-            <img src={preview.url} alt="preview" style={{ maxHeight: 220, maxWidth: "100%", borderRadius: 10, objectFit: "contain" }} />
-            <div style={{
-              position: "absolute", top: 8, right: 8, background: "#22c55e", borderRadius: 999,
-              padding: "4px 10px", fontSize: 12, fontWeight: 700, color: "#fff",
-              display: "flex", alignItems: "center", gap: 4,
-            }}>
-              <IconCheck size={12} /> Uploaded
-            </div>
+      {preview ? (
+        <div className="rounded-2xl border border-border bg-surface-950 p-3">
+          <div className="relative flex min-h-[220px] max-h-[320px] items-center justify-center overflow-hidden rounded-xl bg-surface-850">
+            <img
+              src={preview.url}
+              alt={`${label} preview`}
+              className="max-h-[300px] w-auto max-w-full object-contain"
+            />
+            <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-success px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+              <IconCheck size={11} /> Added
+            </span>
           </div>
-        ) : (
-          <>
-            <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
-              <IconID />
+          <div className="mt-3 flex items-center justify-between gap-3 px-1">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-text-primary">{preview.file.name}</p>
+              <p className="mt-0.5 text-xs text-text-muted">{formatFileSize(preview.file.size)}</p>
             </div>
-            <p style={{ margin: "0 0 4px", fontWeight: 600, fontSize: 15 }}>{label}</p>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>{hint}</p>
-            <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--text-tertiary,#9ca3af)" }}>
-              Drag &amp; drop · JPG, PNG · Max 10 MB
-            </p>
-          </>
-        )}
-      </div>
+            <button
+              type="button"
+              onClick={onRemove}
+              className="btn btn-ghost btn-sm shrink-0"
+              style={{ color: "var(--danger)" }}
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={label}
+          onClick={openGallery}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openGallery();
+            }
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) handle(f);
+          }}
+          className={`flex min-h-[230px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
+            drag
+              ? "border-brand-solid bg-brand-tint"
+              : "border-border-strong bg-surface-950 hover:border-brand-solid hover:bg-brand-tint"
+          }`}
+        >
+          <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-brand-tint-border bg-brand-tint text-brand-text">
+            {icon}
+          </div>
+          <p className="text-sm font-semibold text-text-primary">{label}</p>
+          <p className="mt-1.5 max-w-xs text-xs leading-5 text-text-secondary">{hint}</p>
+          <p className="mt-4 text-[11px] font-medium uppercase tracking-[0.08em] text-text-muted">
+            Drag &amp; drop or click to browse
+          </p>
+        </div>
+      )}
 
-      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <button
           type="button"
           onClick={() => camRef.current?.click()}
-          style={{
-            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            padding: "10px 12px", borderRadius: 10, cursor: "pointer", fontSize: 13, fontWeight: 600,
-            border: `1.5px solid ${BRAND}`, background: BRAND_LIGHT, color: BRAND,
-          }}
+          className="btn btn-secondary"
         >
-          <IconCamera size={16} color={BRAND} /> Take photo
+          <IconCamera size={16} /> {actionLabel}
         </button>
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          style={{
-            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            padding: "10px 12px", borderRadius: 10, cursor: "pointer", fontSize: 13, fontWeight: 600,
-            border: "1.5px solid var(--border-subtle,#e5e7eb)", background: "transparent",
-            color: "var(--text-secondary)",
-          }}
-        >
-          Upload from gallery
+        <button type="button" onClick={openGallery} className="btn btn-secondary">
+          <IconUpload size={16} /> {galleryLabel}
         </button>
       </div>
     </div>
   );
 }
 
-// ── Selfie zone ───────────────────────────────────────────────────────────────
+// ── Sidebar ───────────────────────────────────────────────────────────────────
 
-function SelfieZone({ preview, onFile }: { preview: FilePreview | null; onFile: (f: File) => void }) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const camRef = useRef<HTMLInputElement>(null);
-
-  const handle = (f: File) => {
-    if (!f.type.startsWith("image/")) { toast.error("Please upload an image file."); return; }
-    if (f.size > 10 * 1024 * 1024) { toast.error("File too large. Max 10 MB."); return; }
-    onFile(f);
-  };
-
+function HelpAside() {
   return (
-    <div>
-      <div style={{
-        border: `2px dashed ${preview ? "var(--success,#22c55e)" : "var(--border-subtle,rgba(0,0,0,0.15))"}`,
-        borderRadius: "50%", width: 200, height: 200, margin: "0 auto",
-        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-        background: preview ? "rgba(34,197,94,0.04)" : "var(--surface-800,#fafafa)",
-        overflow: "hidden", position: "relative",
-      }}>
-        <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }}
-          onChange={e => { const f = e.target.files?.[0]; if (f) handle(f); }} />
-        <input ref={camRef} type="file" accept="image/*" capture="user" style={{ display: "none" }}
-          onChange={e => { const f = e.target.files?.[0]; if (f) handle(f); }} />
-
-        {preview ? (
-          <>
-            <img src={preview.url} alt="selfie" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            <div style={{
-              position: "absolute", bottom: 12, background: "#22c55e", borderRadius: 999,
-              padding: "3px 10px", fontSize: 11, fontWeight: 700, color: "#fff",
-              display: "flex", alignItems: "center", gap: 4,
-            }}>
-              <IconCheck size={10} /> Done
-            </div>
-          </>
-        ) : (
-          <>
-            <IconFace size={48} />
-            <span style={{ fontSize: 13, fontWeight: 600, marginTop: 10 }}>Your face here</span>
-          </>
-        )}
+    <aside className="flex flex-col gap-4">
+      <div className="rounded-2xl border border-border bg-surface-900 p-5 shadow-sm">
+        <div className="mb-3 flex items-center gap-2.5">
+          <span className="grid h-8 w-8 place-items-center rounded-lg border border-brand-tint-border bg-brand-tint text-brand-text">
+            <IconShield size={16} />
+          </span>
+          <h3 className="text-sm font-semibold text-text-primary">Before you start</h3>
+        </div>
+        <ul className="space-y-2.5 text-sm leading-5 text-text-secondary">
+          {[
+            "A valid passport or national ID card",
+            "A clear photo of your face",
+            "Good lighting with no glare or blur",
+          ].map((item) => (
+            <li key={item} className="flex gap-2.5">
+              <span className="mt-0.5 shrink-0 text-success-text">
+                <IconCheck size={14} />
+              </span>
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-        <button type="button" onClick={() => camRef.current?.click()}
-          style={{
-            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            padding: "10px 12px", borderRadius: 10, cursor: "pointer", fontSize: 13, fontWeight: 600,
-            border: `1.5px solid ${BRAND}`, background: BRAND_LIGHT, color: BRAND,
-          }}>
-          <IconCamera size={16} color={BRAND} /> Take selfie
-        </button>
-        <button type="button" onClick={() => fileRef.current?.click()}
-          style={{
-            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            padding: "10px 12px", borderRadius: 10, cursor: "pointer", fontSize: 13, fontWeight: 600,
-            border: "1.5px solid var(--border-subtle,#e5e7eb)", background: "transparent",
-            color: "var(--text-secondary)",
-          }}>
-          Upload photo
-        </button>
+      <div className="rounded-2xl border border-border bg-surface-900 p-5 shadow-sm">
+        <div className="mb-2 flex items-center gap-2.5">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-surface-850 text-text-secondary">
+            <IconLock size={16} />
+          </span>
+          <h3 className="text-sm font-semibold text-text-primary">Your privacy</h3>
+        </div>
+        <p className="text-xs leading-5 text-text-secondary">
+          Your documents are encrypted in transit, stored securely, and reviewed only by Koraa&rsquo;s verification team.
+        </p>
       </div>
-    </div>
+
+      <div className="rounded-2xl border border-border bg-surface-900 p-5 shadow-sm">
+        <h3 className="text-sm font-semibold text-text-primary">Need help?</h3>
+        <p className="mt-1.5 text-xs leading-5 text-text-secondary">
+          Questions about verification? Our team is happy to help.
+        </p>
+        <a
+          href="mailto:support@koraa.cm"
+          className="mt-2 inline-block text-xs font-semibold text-brand-text underline-offset-2 hover:underline"
+        >
+          support@koraa.cm
+        </a>
+      </div>
+    </aside>
   );
 }
 
@@ -385,6 +531,11 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
     if (prev) URL.revokeObjectURL(prev.url);
     return toPreview(f);
   });
+  const clearPreview = (setter: React.Dispatch<React.SetStateAction<FilePreview | null>>) =>
+    setter(prev => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
 
   const reset = () => {
     [front, back, selfie].forEach(p => { if (p) URL.revokeObjectURL(p.url); });
@@ -436,315 +587,515 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
     }
   };
 
-  const containerStyle: React.CSSProperties = fullPage
-    ? {
-        width: "100%",
-        maxWidth: "100%",
-        padding: "24px",
-        borderRadius: 0,
-        maxHeight: "none",
-        boxShadow: "none",
-        background: "transparent",
-        color: "var(--text-primary,#111)",
-      }
-    : {
-        background: "var(--surface-950,#fff)",
-        color: "var(--text-primary,#111)",
-        borderRadius: 20,
-        padding: "32px 28px",
-        width: "100%",
-        maxWidth: 480,
-        maxHeight: "90vh",
-        overflowY: "auto",
-        boxShadow: "0 24px 80px rgba(0,0,0,0.3)",
-        position: "relative",
-      };
+  const steps = docType === "passport"
+    ? [
+        { key: "doc_front", label: "Document" },
+        { key: "selfie", label: "Selfie" },
+      ]
+    : [
+        { key: "doc_front", label: "Front" },
+        { key: "doc_back", label: "Back" },
+        { key: "selfie", label: "Selfie" },
+      ];
+  const currentStepIndex =
+    step === "doc_front"
+      ? 0
+      : step === "doc_back"
+        ? 1
+        : step === "selfie"
+          ? (docType === "passport" ? 1 : 2)
+          : -1;
 
-  const overlayStyle: React.CSSProperties = fullPage
-    ? {
-        position: "relative",
-        inset: "auto",
-        zIndex: "auto",
-        background: "transparent",
-        backdropFilter: "none",
-        display: "flex",
-        alignItems: "flex-start",
-        justifyContent: "center",
-        padding: 0,
-        paddingTop: 80,
-        minHeight: "100vh",
-      }
-    : {
-        position: "fixed",
-        inset: 0,
-        zIndex: 1000,
-        background: "rgba(0,0,0,0.65)",
-        backdropFilter: "blur(4px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 16,
-      };
-
-  const totalSteps = docType === "passport" ? 4 : 5;
   const status = result?.status || result?.verification_status || "";
-  const isApproved = status === "Approved";
+  const isApproved = status === "Approved" || status === "Verified";
   const isPending = status === "Pending" || status === "In Review";
+  const isError = step === "result" && !isApproved && !isPending;
 
-  return (
-    <div style={overlayStyle}>
-      <div style={{ ...containerStyle, background: fullPage ? "transparent" : containerStyle.background }}>
-        {step !== "processing" && !fullPage && (
-          <button onClick={onClose} style={{
-            position: "absolute", top: 16, right: 16, background: "none", border: "none",
-            cursor: "pointer", fontSize: 20, color: "var(--text-secondary)", lineHeight: 1,
-          }}>✕</button>
-        )}
+  const submittedDocs: Array<{ label: string; preview: FilePreview }> = [];
+  if (front) submittedDocs.push({ label: "ID front", preview: front });
+  if (back) submittedDocs.push({ label: "ID back", preview: back });
+  if (selfie) submittedDocs.push({ label: "Selfie", preview: selfie });
 
-        {step !== "processing" && fullPage && (
-          <button onClick={onClose} style={{
-            position: "absolute", top: 20, left: 20, background: "none", border: "none",
-            cursor: "pointer", fontSize: 20, color: "var(--text-secondary)", lineHeight: 1,
-            zIndex: 10,
-          }}>← Back</button>
-        )}
+  const renderStep = () => {
+    // ── INTRO ────────────────────────────────────────────
+    if (step === "intro") {
+      return (
+        <div>
+          <div className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-tint-border bg-brand-tint text-brand-text">
+            <IconShield size={24} />
+          </div>
+          <h2 className="font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary sm:text-[28px]">
+            Verify your identity
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-text-secondary">
+            Upload a photo of your ID and a selfie. Our team reviews every submission manually and will email you as soon as your identity is approved.
+          </p>
 
-        {/* ── INTRO ──────────────────────────────────────────── */}
-        {step === "intro" && (
-          <>
-            <div style={{ textAlign: "center", marginBottom: 28 }}>
-              <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-                <IconShield size={56} />
+          <div className="mt-6">
+            <p className="mb-2.5 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">
+              Choose your document type
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(["passport", "id_card"] as const).map((type) => {
+                const selected = docType === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setDocType(type)}
+                    aria-pressed={selected}
+                    className={`flex items-center gap-3 rounded-xl border p-4 text-left transition-colors ${
+                      selected
+                        ? "border-brand-solid bg-brand-tint"
+                        : "border-border bg-surface-900 hover:border-border-strong hover:bg-surface-850"
+                    }`}
+                  >
+                    <span
+                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${
+                        selected
+                          ? "bg-brand-solid text-on-brand-solid"
+                          : "bg-surface-850 text-text-secondary"
+                      }`}
+                    >
+                      {type === "passport" ? <IconPassport size={20} /> : <IconID size={20} />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-text-primary">
+                        {type === "passport" ? "Passport" : "National ID"}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-text-muted">
+                        {type === "passport" ? "Photo page" : "Front and back"}
+                      </span>
+                    </span>
+                    <span
+                      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${
+                        selected
+                          ? "border-brand-solid bg-brand-solid text-on-brand-solid"
+                          : "border-border-strong text-transparent"
+                      }`}
+                    >
+                      <IconCheck size={11} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-start gap-3 rounded-xl border border-border bg-surface-950 p-4">
+            <span className="mt-0.5 shrink-0 text-brand-text">
+              <IconLock size={17} />
+            </span>
+            <p className="text-xs leading-5 text-text-secondary">
+              Your documents are private and used only to verify your identity. You can check your review status anytime in Settings.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setStep("doc_front")}
+            className="btn btn-primary btn-lg btn-full mt-6"
+          >
+            Start verification <IconArrowRight size={17} />
+          </button>
+        </div>
+      );
+    }
+
+    // ── DOC FRONT ────────────────────────────────────────
+    if (step === "doc_front") {
+      const isPassport = docType === "passport";
+      return (
+        <div>
+          <Stepper steps={steps} current={currentStepIndex} />
+          <div className="mb-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-brand-text">
+              Step {currentStepIndex + 1} of {steps.length}
+            </p>
+            <h3 className="mt-1.5 font-display text-xl font-semibold tracking-[-0.01em] text-text-primary">
+              {isPassport ? "Passport photo page" : "Front of your ID"}
+            </h3>
+            <p className="mt-1.5 text-sm leading-6 text-text-secondary">
+              {isPassport
+                ? "Open your passport to the page with your photo. Make sure all text is clear and unobscured."
+                : "Place your ID face-up on a flat surface. All four corners and the text should be visible."}
+            </p>
+          </div>
+
+          <UploadZone
+            label={isPassport ? "Passport photo page" : "Front of your ID"}
+            hint="Take a clear photo or choose an existing image from your device."
+            icon={isPassport ? <IconPassport size={22} /> : <IconID size={22} />}
+            preview={front}
+            onFile={f => replacePreview(setFront, f)}
+            onRemove={() => clearPreview(setFront)}
+            capture="environment"
+            actionLabel="Take photo"
+            galleryLabel="Upload image"
+          />
+
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-border bg-surface-950 px-3.5 py-3 text-xs leading-5 text-text-secondary">
+            <span className="mt-0.5 shrink-0 text-brand-text">
+              <IconInfo size={15} />
+            </span>
+            <span>Avoid glare, shadows and screenshots. The whole document should fill most of the frame.</span>
+          </div>
+
+          <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => setStep("intro")}
+              className="btn btn-secondary sm:flex-1"
+            >
+              <IconArrowLeft size={16} /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(isPassport ? "selfie" : "doc_back")}
+              disabled={!front}
+              className="btn btn-primary sm:flex-[2]"
+            >
+              Continue <IconArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // ── DOC BACK ─────────────────────────────────────────
+    if (step === "doc_back") {
+      return (
+        <div>
+          <Stepper steps={steps} current={currentStepIndex} />
+          <div className="mb-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-brand-text">
+              Step {currentStepIndex + 1} of {steps.length}
+            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+              <h3 className="font-display text-xl font-semibold tracking-[-0.01em] text-text-primary">
+                Back of your ID
+              </h3>
+              <span className="badge badge-neutral text-[11px]">Optional</span>
+            </div>
+            <p className="mt-1.5 text-sm leading-6 text-text-secondary">
+              Flip your ID card over and photograph the back. The barcode and machine-readable text should be clear.
+            </p>
+          </div>
+
+          <UploadZone
+            label="Back of your ID"
+            hint="Photograph the back of your ID card, or upload an existing image."
+            icon={<IconID size={22} />}
+            preview={back}
+            onFile={f => replacePreview(setBack, f)}
+            onRemove={() => clearPreview(setBack)}
+            capture="environment"
+            actionLabel="Take photo"
+            galleryLabel="Upload image"
+          />
+
+          <p className="mt-4 text-center text-xs leading-5 text-text-muted">
+            Adding the back helps our reviewers approve you faster, but you can skip it.
+          </p>
+
+          <div className="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => setStep("doc_front")}
+              className="btn btn-secondary sm:flex-1"
+            >
+              <IconArrowLeft size={16} /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep("selfie")}
+              className="btn btn-primary sm:flex-[2]"
+            >
+              {back ? "Continue" : "Skip for now"} <IconArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // ── SELFIE ───────────────────────────────────────────
+    if (step === "selfie") {
+      return (
+        <div>
+          <Stepper steps={steps} current={currentStepIndex} />
+          <div className="mb-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-brand-text">
+              Step {currentStepIndex + 1} of {steps.length}
+            </p>
+            <h3 className="mt-1.5 font-display text-xl font-semibold tracking-[-0.01em] text-text-primary">
+              Take a selfie
+            </h3>
+            <p className="mt-1.5 text-sm leading-6 text-text-secondary">
+              Face the camera directly in good lighting. We compare your selfie with the photo on your ID.
+            </p>
+          </div>
+
+          <div className="mb-4 grid gap-2 sm:grid-cols-3">
+            {["Face the camera", "Good lighting", "No glasses or hats"].map((tip) => (
+              <div
+                key={tip}
+                className="flex items-center gap-2 rounded-lg border border-border bg-surface-950 px-3 py-2 text-xs text-text-secondary"
+              >
+                <span className="shrink-0 text-success-text">
+                  <IconCheck size={13} />
+                </span>
+                {tip}
               </div>
-              <h2 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 800 }}>Verify your identity</h2>
-              <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.6 }}>
-                Upload a photo of your ID and a selfie. Our team reviews every submission
-                manually and will email you as soon as your identity is approved.
+            ))}
+          </div>
+
+          <UploadZone
+            label="Your selfie"
+            hint="Face the camera with your full face visible. No sunglasses or face coverings."
+            icon={<IconFace size={22} />}
+            preview={selfie}
+            onFile={f => replacePreview(setSelfie, f)}
+            onRemove={() => clearPreview(setSelfie)}
+            capture="user"
+            actionLabel="Take selfie"
+            galleryLabel="Upload photo"
+          />
+
+          <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => setStep(docType === "passport" ? "doc_front" : "doc_back")}
+              className="btn btn-secondary sm:flex-1"
+            >
+              <IconArrowLeft size={16} /> Back
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              disabled={!selfie}
+              className="btn btn-primary sm:flex-[2]"
+            >
+              Submit for review <IconArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // ── PROCESSING ───────────────────────────────────────
+    if (step === "processing") {
+      return (
+        <div className="mx-auto max-w-md py-8 text-center">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-brand-tint-border bg-brand-tint text-brand-text">
+            <svg className="animate-spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+            </svg>
+          </div>
+          <h3 className="mt-5 font-display text-xl font-semibold text-text-primary">
+            Submitting your documents
+          </h3>
+          <p className="mt-2 text-sm leading-6 text-text-secondary">
+            Uploading your ID and selfie securely for review. This only takes a moment.
+          </p>
+          <div className="mx-auto mt-6 h-1.5 max-w-xs overflow-hidden rounded-full bg-surface-850">
+            <div className="h-full w-2/3 animate-pulse rounded-full bg-brand-solid" />
+          </div>
+        </div>
+      );
+    }
+
+    // ── RESULT ───────────────────────────────────────────
+    if (step === "result" && result) {
+      if (isApproved) {
+        return (
+          <div className="mx-auto max-w-md py-4 text-center">
+            <div
+              className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border"
+              style={{
+                borderColor: "color-mix(in srgb, var(--success) 30%, transparent)",
+                background: "color-mix(in srgb, var(--success) 12%, transparent)",
+                color: "var(--success-text)",
+              }}
+            >
+              <IconShield size={26} />
+            </div>
+            <h3 className="mt-4 font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary">
+              Identity verified
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-text-secondary">
+              Your identity has been verified. Your merchant account now has full access.
+            </p>
+            <button type="button" onClick={onClose} className="btn btn-primary btn-full mt-6">
+              Done
+            </button>
+          </div>
+        );
+      }
+
+      if (isPending) {
+        return (
+          <div className="mx-auto max-w-xl">
+            <div className="text-center">
+              <div
+                className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--warning) 30%, transparent)",
+                  background: "color-mix(in srgb, var(--warning) 12%, transparent)",
+                  color: "var(--warning-text)",
+                }}
+              >
+                <IconClock size={26} />
+              </div>
+              <h3 className="mt-4 font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary">
+                Documents submitted for review
+              </h3>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-text-secondary">
+                {result.message || "Your documents have been received. Our team will review them and email you once your identity is approved."}
               </p>
             </div>
 
-            <div style={{ marginBottom: 24 }}>
-              <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Choose your document type</p>
-              <div style={{ display: "flex", gap: 10 }}>
-                {(["passport", "id_card"] as const).map(type => (
-                  <button key={type} onClick={() => setDocType(type)} style={{
-                    flex: 1, padding: "14px 12px", borderRadius: 12, cursor: "pointer",
-                    border: `2px solid ${docType === type ? BRAND : "var(--border-subtle,#e5e7eb)"}`,
-                    background: docType === type ? BRAND_LIGHT : "transparent",
-                    fontWeight: docType === type ? 700 : 400,
-                    color: docType === type ? BRAND : "var(--text-primary)",
-                    fontSize: 14, transition: "all 0.15s",
-                    display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-                  }}>
-                    {type === "passport"
-                      ? <><IconPassport size={20} color={docType === type ? BRAND : "currentColor"} /> Passport</>
-                      : <><IconID size={20} color={docType === type ? BRAND : "currentColor"} /> National ID</>}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ background: "var(--surface-800,#f9fafb)", borderRadius: 12, padding: "16px 18px", marginBottom: 24 }}>
-              <p style={{ margin: "0 0 10px", fontWeight: 600, fontSize: 13 }}>You&rsquo;ll need:</p>
-              <ul style={{ margin: 0, padding: "0 0 0 18px", fontSize: 13, lineHeight: 2, color: "var(--text-secondary)" }}>
-                <li>{docType === "passport" ? "Passport (open to photo page)" : "National ID card, front and back"}</li>
-                <li>A clear selfie of your face</li>
-                <li>Good lighting</li>
-              </ul>
-            </div>
-
-            <button onClick={() => setStep("doc_front")} className="btn btn-primary"
-              style={{ width: "100%", padding: "14px", fontSize: 15, fontWeight: 700 }}>
-              Start verification →
-            </button>
-          </>
-        )}
-
-        {/* ── DOC FRONT ──────────────────────────────────────── */}
-        {step === "doc_front" && (
-          <>
-            <StepDots current={1} total={totalSteps} />
-            <h3 style={{ margin: "0 0 6px", fontWeight: 800, fontSize: 18 }}>
-              {docType === "passport" ? "Passport — photo page" : "ID card — front"}
-            </h3>
-            <p style={{ margin: "0 0 20px", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-              {docType === "passport"
-                ? "Open your passport to the page with your photo. All text must be visible and unobscured."
-                : "Place your ID face-up on a flat surface. All four corners must be visible."}
-            </p>
-
-            <UploadZone
-              label={docType === "passport" ? "Passport photo page" : "ID card front"}
-              hint="Take a photo or upload from your gallery"
-              preview={front}
-              onFile={f => replacePreview(setFront, f)}
-              capture="environment"
-            />
-
-            <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
-              <button onClick={() => setStep("intro")} className="btn btn-secondary" style={{ flex: 1 }}>Back</button>
-              <button
-                onClick={() => setStep(docType === "passport" ? "selfie" : "doc_back")}
-                disabled={!front} className="btn btn-primary"
-                style={{ flex: 2, opacity: front ? 1 : 0.5 }}>
-                Continue →
-              </button>
-            </div>
-          </>
-        )}
-
-        {/* ── DOC BACK ───────────────────────────────────────── */}
-        {step === "doc_back" && (
-          <>
-            <StepDots current={2} total={totalSteps} />
-            <h3 style={{ margin: "0 0 6px", fontWeight: 800, fontSize: 18 }}>ID card — back</h3>
-            <p style={{ margin: "0 0 20px", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-              Flip your ID card over. The barcode and machine-readable zone must be visible.
-            </p>
-
-            <UploadZone
-              label="ID card back"
-              hint="Flip your ID over and photograph the back"
-              preview={back}
-              onFile={f => replacePreview(setBack, f)}
-              capture="environment"
-            />
-
-            <p style={{ fontSize: 12, color: "var(--text-secondary)", textAlign: "center", margin: "10px 0 0" }}>
-              Back is optional but helps us review faster
-            </p>
-
-            <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
-              <button onClick={() => setStep("doc_front")} className="btn btn-secondary" style={{ flex: 1 }}>Back</button>
-              <button onClick={() => setStep("selfie")} className="btn btn-primary" style={{ flex: 2 }}>
-                {back ? "Continue →" : "Skip →"}
-              </button>
-            </div>
-          </>
-        )}
-
-        {/* ── SELFIE ─────────────────────────────────────────── */}
-        {step === "selfie" && (
-          <>
-            <StepDots current={docType === "passport" ? 2 : 3} total={totalSteps} />
-            <h3 style={{ margin: "0 0 6px", fontWeight: 800, fontSize: 18 }}>Take a selfie</h3>
-            <p style={{ margin: "0 0 20px", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-              Face the camera directly. No glasses or hats. Ensure your full face is evenly lit.
-            </p>
-
-            <SelfieZone preview={selfie} onFile={f => replacePreview(setSelfie, f)} />
-
-            <ul style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 2, marginTop: 20, paddingLeft: 18 }}>
-              <li>Neutral expression, face the camera</li>
-              <li>No sunglasses or face coverings</li>
-              <li>Good lighting — avoid shadows</li>
-            </ul>
-
-            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-              <button onClick={() => setStep(docType === "passport" ? "doc_front" : "doc_back")} className="btn btn-secondary" style={{ flex: 1 }}>Back</button>
-              <button onClick={submit} disabled={!selfie} className="btn btn-primary"
-                style={{ flex: 2, opacity: selfie ? 1 : 0.5 }}>
-                Submit for review →
-              </button>
-            </div>
-          </>
-        )}
-
-        {/* ── PROCESSING ─────────────────────────────────────── */}
-        {step === "processing" && (
-          <div style={{ textAlign: "center", padding: "20px 0" }}>
-            <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
-              <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke={BRAND} strokeWidth="2" strokeLinecap="round">
-                <style>{`@keyframes vw-rot{from{transform:rotate(0)}to{transform:rotate(360deg)}}`}</style>
-                <g style={{ transformOrigin: "12px 12px", animation: "vw-rot 1s linear infinite" }}>
-                  <circle cx="12" cy="2" r="1.5" fill={BRAND} stroke="none" />
-                </g>
-              </svg>
-            </div>
-            <h3 style={{ margin: "0 0 10px", fontWeight: 800, fontSize: 20 }}>Submitting your documents…</h3>
-            <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.6 }}>
-              Uploading your ID and selfie securely for review.
-              <br />This only takes a moment.
-            </p>
-          </div>
-        )}
-
-        {/* ── RESULT ─────────────────────────────────────────── */}
-        {step === "result" && result && (
-          <div style={{ textAlign: "center" }}>
-            <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
-              {isApproved ? (
-                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <polyline points="9 12 11 14 15 10" />
-                </svg>
-              ) : isPending ? (
-                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-              ) : (
-                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="15" y1="9" x2="9" y2="15" />
-                  <line x1="9" y1="9" x2="15" y2="15" />
-                </svg>
-              )}
-            </div>
-            <h3 style={{ margin: "0 0 8px", fontWeight: 800, fontSize: 22 }}>
-              {isApproved ? "Identity Verified!" : isPending ? "Submitted for review" : "Could not submit"}
-            </h3>
-            <p style={{ margin: "0 0 20px", color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.6 }}>
-              {isApproved
-                ? "Your identity has been verified. Your merchant account now has full access."
-                : isPending
-                  ? (result.message || "Your documents have been received. Our team will review them and email you once your identity is approved.")
-                  : (result.message || error || "Something went wrong. Please try again.")}
-            </p>
-
-            {isPending && front && (
-              <div style={{
-                border: "1px solid var(--border-subtle,#e5e7eb)", borderRadius: 12,
-                padding: 10, marginBottom: 16, background: "var(--surface-800,#fafafa)",
-                display: "flex", alignItems: "center", gap: 12, textAlign: "left",
-              }}>
-                <img
-                  src={front.url}
-                  alt="Submitted ID document"
-                  style={{ width: 84, height: 56, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border-subtle,#e5e7eb)" }}
-                />
-                <div>
-                  <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>ID document submitted</p>
-                  <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--text-secondary)" }}>
-                    {front.file.name}
-                  </p>
+            {submittedDocs.length > 0 && (
+              <div className="mt-6">
+                <p className="mb-2.5 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">
+                  Submitted documents
+                </p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {submittedDocs.map((item) => (
+                    <figure
+                      key={item.label}
+                      className="overflow-hidden rounded-xl border border-border bg-surface-950"
+                    >
+                      <div className="flex h-28 items-center justify-center bg-surface-850">
+                        <img
+                          src={item.preview.url}
+                          alt={item.label}
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                      <figcaption className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-text-primary">
+                        {item.label}
+                        <span className="inline-flex items-center gap-1 text-success-text">
+                          <IconCheck size={11} /> Received
+                        </span>
+                      </figcaption>
+                    </figure>
+                  ))}
                 </div>
               </div>
             )}
 
-            {isPending && (
-              <div style={{
-                background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)",
-                borderRadius: 12, padding: "12px 16px", marginBottom: 18,
-                fontSize: 13, color: "#92400e", textAlign: "left", lineHeight: 1.55,
-              }}>
-                <strong>What happens next?</strong> A Koraa reviewer checks your ID and
-                selfie by hand. You&rsquo;ll get an email as soon as you&rsquo;re approved.
-              </div>
-            )}
+            <div className="mt-6 rounded-2xl border border-border bg-surface-950 p-5">
+              <p className="text-sm font-semibold text-text-primary">What happens next</p>
+              <ol className="mt-4 space-y-4">
+                {[
+                  {
+                    title: "Koraa reviews your documents",
+                    body: "A reviewer checks your ID and selfie by hand.",
+                  },
+                  {
+                    title: "You get an email update",
+                    body: "We'll notify you at your account email as soon as the review is complete.",
+                  },
+                  {
+                    title: "Your badge is activated",
+                    body: "Once approved, your merchant account is fully verified.",
+                  },
+                ].map((item, index) => (
+                  <li key={item.title} className="flex gap-3">
+                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-surface-900 text-[11px] font-semibold text-text-secondary">
+                      {index + 1}
+                    </span>
+                    <div>
+                      <p className="text-sm font-medium text-text-primary">{item.title}</p>
+                      <p className="mt-0.5 text-xs leading-5 text-text-secondary">{item.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
 
-            <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-              {!isApproved && !isPending && (
-                <button onClick={reset} className="btn btn-secondary" style={{ flex: 1 }}>
-                  Try again
-                </button>
-              )}
-              <button onClick={onClose} className="btn btn-primary" style={{ flex: 2 }}>
-                {isApproved ? "Done ✓" : "Back to dashboard"}
+            <button type="button" onClick={onClose} className="btn btn-primary btn-full mt-6">
+              Back to dashboard
+            </button>
+          </div>
+        );
+      }
+
+      if (isError) {
+        return (
+          <div className="mx-auto max-w-md py-4 text-center">
+            <div
+              className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border"
+              style={{
+                borderColor: "color-mix(in srgb, var(--danger) 30%, transparent)",
+                background: "color-mix(in srgb, var(--danger) 12%, transparent)",
+                color: "var(--danger-text)",
+              }}
+            >
+              <IconAlert size={26} />
+            </div>
+            <h3 className="mt-4 font-display text-2xl font-semibold tracking-[-0.02em] text-text-primary">
+              Could not submit
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-text-secondary">
+              {result.message || error || "Something went wrong. Please try again."}
+            </p>
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+              <button type="button" onClick={reset} className="btn btn-secondary sm:flex-1">
+                Start over
+              </button>
+              <button
+                type="button"
+                onClick={submit}
+                disabled={!front || !selfie}
+                className="btn btn-primary sm:flex-1"
+              >
+                Try again
               </button>
             </div>
           </div>
-        )}
+        );
+      }
+    }
+
+    return null;
+  };
+
+  const content = renderStep();
+
+  if (!fullPage) {
+    return (
+      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+        <div className="relative max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-border bg-surface-900 shadow-xl">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-4 top-4 z-10 grid h-8 w-8 place-items-center rounded-lg text-lg leading-none text-text-muted transition-colors hover:bg-surface-850 hover:text-text-primary"
+          >
+            ✕
+          </button>
+          <div className="p-6 sm:p-8">{content}</div>
+        </div>
+      </div>
+    );
+  }
+
+  const showAside = ["intro", "doc_front", "doc_back", "selfie"].includes(step);
+
+  return (
+    <div className="mx-auto w-full max-w-[1080px]">
+      <div
+        className={
+          showAside
+            ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"
+            : "mx-auto max-w-[640px]"
+        }
+      >
+        <section className="overflow-hidden rounded-2xl border border-border bg-surface-900 shadow-sm">
+          <div className="p-6 sm:p-8">{content}</div>
+        </section>
+        {showAside && <HelpAside />}
       </div>
     </div>
   );
