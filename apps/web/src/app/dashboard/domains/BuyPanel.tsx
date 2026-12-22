@@ -345,6 +345,7 @@ function CheckoutForm({
               >
                 <ContactForm
                   key={contactFormKey}
+                  embedded
                   submitLabel={contacts.length ? "Save contact" : "Save registrant contact"}
                   onSubmit={handleCreateContact}
                   onCancel={

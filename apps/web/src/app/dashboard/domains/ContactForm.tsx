@@ -52,11 +52,18 @@ export default function ContactForm({
   submitLabel = "Save contact",
   onSubmit,
   onCancel,
+  embedded = false,
 }: {
   initial?: Partial<DomainContactPayload>;
   submitLabel?: string;
   onSubmit: (payload: DomainContactPayload) => Promise<void>;
   onCancel?: () => void;
+  /**
+   * Render as a plain section instead of a <form>. Used when the contact
+   * form sits inside the checkout form, where nested forms are invalid HTML
+   * and would cause submissions to bypass React and reload the page.
+   */
+  embedded?: boolean;
 }) {
   const [form, setForm] = useState<FormState>(() => toFormState(initial));
   const [saving, setSaving] = useState(false);
@@ -65,8 +72,8 @@ export default function ContactForm({
   const set = (key: keyof FormState, value: string | boolean) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setError("");
     const missing: string[] = [];
     if (form.name.trim().length < 2) missing.push("full name");
@@ -137,8 +144,20 @@ export default function ContactForm({
     </div>
   );
 
-  return (
-    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+  const handleEmbeddedKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter") return;
+    const target = e.target as HTMLElement;
+    if (
+      target instanceof HTMLInputElement &&
+      target.type !== "checkbox"
+    ) {
+      e.preventDefault();
+      void handleSubmit();
+    }
+  };
+
+  const content = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div
         style={{
           display: "grid",
@@ -176,7 +195,12 @@ export default function ContactForm({
       )}
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        <button type="submit" className="btn btn-primary" disabled={saving}>
+        <button
+          type={embedded ? "button" : "submit"}
+          className="btn btn-primary"
+          disabled={saving}
+          onClick={embedded ? () => void handleSubmit() : undefined}
+        >
           {saving ? (
             <>
               <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
@@ -192,6 +216,12 @@ export default function ContactForm({
           </button>
         )}
       </div>
-    </form>
+    </div>
   );
+
+  if (embedded) {
+    return <div onKeyDown={handleEmbeddedKeyDown}>{content}</div>;
+  }
+
+  return <form onSubmit={handleSubmit}>{content}</form>;
 }
