@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlertCircleIcon,
   Delete02Icon,
   Edit02Icon,
   Loading03Icon,
@@ -18,6 +17,12 @@ import {
 } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import ContactForm from "./ContactForm";
+import {
+  EmptyState,
+  InlineAlert,
+  LoadingRow,
+  ToneBadge,
+} from "./DomainUi";
 import { apiError } from "./utils";
 
 export default function ContactsPanel({
@@ -87,23 +92,13 @@ export default function ContactsPanel({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
+    <div className="dom-stack">
+      <div className="dom-section-head">
         <div>
-          <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>
-            Registrant contacts
-          </h2>
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-            The registrar requires a verified contact for every domain registration
-            and transfer. Keep this information accurate.
+          <h2>Registrant contacts</h2>
+          <p>
+            The registrar requires a verified contact for every domain
+            registration and transfer. Keep this information accurate.
           </p>
         </div>
         {!creating && (
@@ -122,122 +117,64 @@ export default function ContactsPanel({
       </div>
 
       {creating && (
-        <div
-          style={{
-            padding: 20,
-            borderRadius: 14,
-            border: "1px solid var(--border)",
-            background: "var(--surface-900)",
-          }}
-        >
-          <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 700 }}>
-            New registrant contact
-          </h3>
-          <ContactForm
-            submitLabel="Save contact"
-            onSubmit={handleCreate}
-            onCancel={() => setCreating(false)}
-          />
-        </div>
+        <section className="dom-panel">
+          <div className="dom-panel__head">
+            <div>
+              <h3 className="dom-panel__title">New registrant contact</h3>
+              <p className="dom-panel__desc">
+                Fields marked with * are required by the domain registrar.
+              </p>
+            </div>
+          </div>
+          <div className="dom-panel__body">
+            <ContactForm
+              submitLabel="Save contact"
+              onSubmit={handleCreate}
+              onCancel={() => setCreating(false)}
+            />
+          </div>
+        </section>
       )}
 
-      {error && (
-        <div
-          role="alert"
-          style={{
-            padding: "12px 14px",
-            borderRadius: 10,
-            border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-            background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-            display: "flex",
-            gap: 10,
-            alignItems: "flex-start",
-            fontSize: 14,
-          }}
-        >
-          <HugeiconsIcon icon={AlertCircleIcon} size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
       {loading ? (
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "center",
-            color: "var(--text-muted)",
-            fontSize: 14,
-            padding: "24px 0",
-          }}
-        >
-          <HugeiconsIcon icon={Loading03Icon} size={17} className="spin" />
-          Loading contacts…
-        </div>
+        <LoadingRow>Loading contacts…</LoadingRow>
       ) : contacts.length === 0 && !creating ? (
-        <div
-          style={{
-            padding: "40px 24px",
-            borderRadius: 14,
-            border: "1px dashed var(--border)",
-            textAlign: "center",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <HugeiconsIcon
-            icon={UserMultipleIcon}
-            size={34}
-            strokeWidth={1.5}
-            color="var(--text-muted)"
-          />
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>No contacts yet</h3>
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", maxWidth: 420 }}>
-            Add a registrant contact before you register or transfer your first domain.
-          </p>
-          {!creating && (
+        <EmptyState
+          icon={UserMultipleIcon}
+          title="No contacts yet"
+          description="Add a registrant contact before you register or transfer your first domain."
+          action={
             <button
               type="button"
               className="btn btn-primary"
-              style={{ marginTop: 6 }}
               onClick={() => setCreating(true)}
             >
               <HugeiconsIcon icon={PlusSignIcon} size={16} />
               Add your first contact
             </button>
-          )}
-        </div>
+          }
+        />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div className="dom-stack--sm">
           {contacts.map((contact) => {
             const editing = editingId === contact.id;
             const busy = busyId === contact.id;
             return (
-              <div
+              <section
                 key={contact.id}
-                style={{
-                  padding: 18,
-                  borderRadius: 14,
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-900)",
-                }}
+                className="dom-panel dom-panel--plain"
               >
                 {editing ? (
                   <>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 12,
-                        marginBottom: 16,
-                      }}
-                    >
-                      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-                        Edit contact
-                      </h3>
+                    <div className="dom-panel__head">
+                      <div>
+                        <h3 className="dom-panel__title">Edit contact</h3>
+                        <p className="dom-panel__desc">
+                          Update the saved details for {contact.name}.
+                        </p>
+                      </div>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
@@ -254,39 +191,15 @@ export default function ContactsPanel({
                     />
                   </>
                 ) : (
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: 16,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          flexWrap: "wrap",
-                          marginBottom: 4,
-                        }}
-                      >
-                        <span style={{ fontSize: 16, fontWeight: 700 }}>
-                          {contact.name}
-                        </span>
+                  <div className="dom-contact-summary">
+                    <div className="dom-contact-summary__main">
+                      <div className="dom-contact-name">
+                        <span>{contact.name}</span>
                         {contact.is_default && (
-                          <span className="badge badge-brand">Default</span>
+                          <ToneBadge tone="brand">Default</ToneBadge>
                         )}
                       </div>
-                      <div
-                        style={{
-                          fontSize: 14,
-                          color: "var(--text-secondary)",
-                          lineHeight: 1.55,
-                          overflowWrap: "anywhere",
-                        }}
-                      >
+                      <div className="dom-contact-lines">
                         <div>{contact.email}</div>
                         <div>
                           {contact.address_1}
@@ -306,14 +219,7 @@ export default function ContactsPanel({
                       </div>
                     </div>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 8,
-                        alignItems: "flex-start",
-                        flexWrap: "wrap",
-                      }}
-                    >
+                    <div className="dom-contact-summary__actions">
                       {!contact.is_default && (
                         <button
                           type="button"
@@ -345,7 +251,11 @@ export default function ContactsPanel({
                         aria-label={`Delete contact ${contact.name}`}
                       >
                         {busy ? (
-                          <HugeiconsIcon icon={Loading03Icon} size={14} className="spin" />
+                          <HugeiconsIcon
+                            icon={Loading03Icon}
+                            size={14}
+                            className="spin"
+                          />
                         ) : (
                           <HugeiconsIcon icon={Delete02Icon} size={14} />
                         )}
@@ -354,7 +264,7 @@ export default function ContactsPanel({
                     </div>
                   </div>
                 )}
-              </div>
+              </section>
             );
           })}
         </div>

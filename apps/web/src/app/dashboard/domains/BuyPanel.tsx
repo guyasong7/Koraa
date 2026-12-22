@@ -1,10 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlertCircleIcon,
   CheckmarkCircle02Icon,
   Delete02Icon,
   Loading03Icon,
@@ -37,16 +35,67 @@ import {
 import { isPlausibleMsisdn } from "@/lib/momo";
 import { toast } from "@/lib/toast";
 import ContactForm from "./ContactForm";
+import { EmptyState, FieldError, InlineAlert, LoadingRow } from "./DomainUi";
 import OrderPayControl from "./OrderPayControl";
 import {
   apiError,
   fmtXaf,
   kindLabel,
+  parseApiError,
   parseNameservers,
   tldMatchesDomain,
 } from "./utils";
 
 const FALLBACK_TLDS = ["cm", "com", "net", "org", "africa", "shop", "store"];
+
+const CHECKOUT_FIELD_LABELS: Record<string, string> = {
+  years: "registration term",
+  phone: "Mobile Money number",
+  auth_code: "authorization (EPP) code",
+  nameservers: "nameservers",
+  contact_id: "registrant contact",
+  store_id: "store",
+  connect_to_store: "store connection",
+};
+
+const CHECKOUT_FIELD_IDS: Record<string, string> = {
+  years: "checkout-years",
+  phone: "checkout-phone",
+  auth_code: "checkout-auth-code",
+  nameservers: "checkout-nameservers",
+  contact_id: "checkout-contact",
+  store_id: "checkout-store",
+  connect_to_store: "checkout-store",
+};
+
+const TRANSFER_FIELD_IDS: Record<string, string> = {
+  domain: "transfer-domain",
+  auth_code: "transfer-code",
+};
+
+function focusById(id: string) {
+  const el = document.getElementById(id);
+  if (el instanceof HTMLElement) el.focus();
+}
+
+function focusFirstField(
+  errors: Record<string, string>,
+  idMap: Record<string, string>
+) {
+  const first = Object.keys(errors).find((key) => idMap[key]);
+  if (first) focusById(idMap[first]);
+}
+
+function summarizeFieldErrors(
+  errors: Record<string, string>,
+  labels: Record<string, string>
+): string {
+  const keys = Object.keys(errors);
+  if (!keys.length) return "";
+  if (keys.length === 1) return errors[keys[0]];
+  const names = keys.map((key) => labels[key] || key);
+  return `Please fix the highlighted fields: ${names.join(", ")}.`;
+}
 
 function findPriceRow(domain: string, rows: DomainPriceRow[]): DomainPriceRow | null {
   const tld = tldMatchesDomain(
@@ -100,6 +149,7 @@ function CheckoutForm({
   const [phone, setPhone] = useState(defaultPhone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdOrder, setCreatedOrder] = useState<DomainOrder | null>(null);
 
   useEffect(() => {
@@ -133,6 +183,14 @@ function CheckoutForm({
       ? firstYearPrice + renewPrice * (years - 1)
       : null;
 
+  const clearFieldError = (key: string) => {
+    if (!fieldErrors[key]) return;
+    const next = { ...fieldErrors };
+    delete next[key];
+    setFieldErrors(next);
+    if (!Object.keys(next).length) setError("");
+  };
+
   const handleCreateContact = async (payload: Parameters<typeof domainApi.createContact>[0]) => {
     const { data } = await domainApi.createContact(payload);
     await reloadContacts();
@@ -145,41 +203,65 @@ function CheckoutForm({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setFieldErrors({});
+    const nsList = parseNameservers(nameservers);
+    const errors: Record<string, string> = {};
     if (!contactId) {
-      setError("Select or add a registrant contact.");
-      return;
+      errors.contact_id =
+        "Select a registrant contact, or add a new contact before continuing.";
     }
     if (item.kind === "transfer" && !authCode.trim()) {
-      setError("Enter the domain's authorization (EPP) code.");
-      return;
+      errors.auth_code =
+        "Enter the authorization (EPP) code from your current registrar.";
+    }
+    if (!Number.isInteger(years) || years < 1 || years > 10) {
+      errors.years = "Choose a registration term between 1 and 10 years.";
     }
     if (!isPlausibleMsisdn(phone)) {
-      setError("Enter a valid Cameroonian mobile money number, e.g. 670 00 00 00.");
-      return;
+      errors.phone =
+        "Enter a valid Cameroonian mobile money number, such as 670 00 00 00.";
+    }
+    if (nameservers.trim() && nsList.length < 2) {
+      errors.nameservers =
+        "Enter at least two nameservers, such as ns1.example.com and ns2.example.com.";
     }
     if (connectToStore && !storeId) {
-      setError("Choose a store to connect this domain to.");
+      errors.store_id = "Choose a store to connect this domain to.";
+    }
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setError(
+        summarizeFieldErrors(errors, CHECKOUT_FIELD_LABELS)
+      );
+      focusFirstField(errors, CHECKOUT_FIELD_IDS);
       return;
     }
 
     setSubmitting(true);
     try {
-      const nsList = parseNameservers(nameservers);
-      const order = await domainApi.createOrder({
-        kind: item.kind,
-        domain: item.domain,
-        years,
-        contact_id: Number(contactId),
-        ...(nsList.length ? { nameservers: nsList } : {}),
-        auto_renew: autoRenew,
-        ...(item.kind === "transfer" ? { auth_code: authCode.trim() } : {}),
-        ...(connectToStore ? { store_id: storeId, connect_to_store: true } : {}),
-      }).then((res) => res.data);
+      const order = await domainApi
+        .createOrder({
+          kind: item.kind,
+          domain: item.domain,
+          years,
+          contact_id: Number(contactId),
+          ...(nsList.length ? { nameservers: nsList } : {}),
+          auto_renew: autoRenew,
+          ...(item.kind === "transfer" ? { auth_code: authCode.trim() } : {}),
+          ...(connectToStore ? { store_id: storeId, connect_to_store: true } : {}),
+        })
+        .then((res) => res.data);
       if (item.kind === "transfer") clearTransferAuthCode(item.domain);
       setCreatedOrder(order);
       onOrderActivity?.();
     } catch (err) {
-      setError(apiError(err, "Could not create this order. Please try again."));
+      const parsed = parseApiError(
+        err,
+        "Could not create this order. Please try again."
+      );
+      setError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
+      focusFirstField(parsed.fieldErrors, CHECKOUT_FIELD_IDS);
     } finally {
       setSubmitting(false);
     }
@@ -187,32 +269,18 @@ function CheckoutForm({
 
   if (createdOrder) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-            flexWrap: "wrap",
-            padding: "14px 16px",
-            borderRadius: 12,
-            border: "1px solid var(--border)",
-            background: "var(--surface-850)",
-          }}
-        >
+      <div className="dom-stack--sm">
+        <div className="dom-order-preview">
           <div>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>{createdOrder.domain}</div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
+            <div className="dom-order-preview__domain">{createdOrder.domain}</div>
+            <div className="dom-order-preview__meta">
               {kindLabel(createdOrder.kind)} · {createdOrder.years} year
               {createdOrder.years === 1 ? "" : "s"}
             </div>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 600 }}>
-              Amount due
-            </div>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>
+          <div>
+            <div className="dom-order-preview__label">Amount due</div>
+            <div className="dom-order-preview__amount">
               {fmtXaf(createdOrder.amount, createdOrder.currency)}
             </div>
           </div>
@@ -225,7 +293,7 @@ function CheckoutForm({
           onSuccess={onSuccess}
         />
         {onGoOrders && (
-          <div>
+          <div className="dom-actions">
             <button type="button" className="btn btn-ghost btn-sm" onClick={onGoOrders}>
               Pay later from Orders
             </button>
@@ -235,18 +303,27 @@ function CheckoutForm({
     );
   }
 
+  const contactError = fieldErrors.contact_id;
+  const storeFieldError =
+    fieldErrors.store_id || fieldErrors.connect_to_store || "";
+
   return (
-    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
-        <div>
+    <form onSubmit={submit} className="dom-form" noValidate>
+      <div className="dom-form-grid dom-form-grid--compact">
+        <div className="dom-field">
           <label className="input-label" htmlFor="checkout-years">
             Registration term
           </label>
           <select
             id="checkout-years"
-            className="input"
+            className={`input${fieldErrors.years ? " input-error" : ""}`}
             value={years}
-            onChange={(e) => setYears(Number(e.target.value))}
+            onChange={(e) => {
+              setYears(Number(e.target.value));
+              clearFieldError("years");
+            }}
+            aria-invalid={fieldErrors.years ? true : undefined}
+            aria-describedby={fieldErrors.years ? "checkout-years-error" : undefined}
           >
             {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
@@ -254,50 +331,64 @@ function CheckoutForm({
               </option>
             ))}
           </select>
+          <FieldError id="checkout-years-error" message={fieldErrors.years} />
         </div>
-        <div>
+        <div className="dom-field">
           <label className="input-label" htmlFor="checkout-phone">
             Mobile Money number *
           </label>
           <input
             id="checkout-phone"
-            className="input"
+            className={`input${fieldErrors.phone ? " input-error" : ""}`}
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              clearFieldError("phone");
+            }}
             placeholder="6 70 00 00 00"
             inputMode="tel"
             autoComplete="tel-national"
             required
+            aria-invalid={fieldErrors.phone ? true : undefined}
+            aria-describedby={fieldErrors.phone ? "checkout-phone-error" : undefined}
           />
+          <FieldError id="checkout-phone-error" message={fieldErrors.phone} />
         </div>
       </div>
 
       {item.kind === "transfer" && (
-        <div>
+        <div className="dom-field">
           <label className="input-label" htmlFor="checkout-auth-code">
             Authorization (EPP) code *
           </label>
           <input
             id="checkout-auth-code"
-            className="input"
+            className={`input${fieldErrors.auth_code ? " input-error" : ""}`}
             value={authCode}
-            onChange={(e) => setAuthCode(e.target.value)}
+            onChange={(e) => {
+              setAuthCode(e.target.value);
+              clearFieldError("auth_code");
+            }}
             placeholder="From your current registrar"
             autoComplete="off"
             spellCheck={false}
             required
+            aria-invalid={fieldErrors.auth_code ? true : undefined}
+            aria-describedby={
+              fieldErrors.auth_code ? "checkout-auth-code-error" : undefined
+            }
           />
+          <FieldError id="checkout-auth-code-error" message={fieldErrors.auth_code} />
         </div>
       )}
 
-      <div style={{ borderTop: "1px solid var(--border)", paddingTop: 16 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
+      <div className="dom-form-section">
+        <div className="dom-panel__head">
           <div>
-            <div className="input-label" style={{ marginBottom: 0 }}>
-              Registrant contact *
-            </div>
-            <p className="input-hint" style={{ margin: "4px 0 0" }}>
-              Required by the registrar for registration and transfers.
+            <h4 className="dom-section-title">Registrant contact *</h4>
+            <p className="dom-section-desc">
+              Required by the registrar for registration and transfers. We use it
+              for ownership verification and official notices.
             </p>
           </div>
           {!showContactForm && (
@@ -312,41 +403,41 @@ function CheckoutForm({
         </div>
 
         {contactsLoading ? (
-          <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: "var(--text-muted)" }}>
-            <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
-            Loading contacts…
-          </div>
+          <LoadingRow>Loading contacts…</LoadingRow>
         ) : (
           <>
             {contacts.length > 0 && (
-              <select
-                className="input"
-                value={contactId}
-                onChange={(e) => setContactId(e.target.value)}
-                aria-label="Registrant contact"
-              >
-                {contacts.map((contact) => (
-                  <option key={contact.id} value={contact.id}>
-                    {contact.name} — {contact.email}
-                    {contact.is_default ? " (default)" : ""}
-                  </option>
-                ))}
-              </select>
+              <div className="dom-field">
+                <select
+                  id="checkout-contact"
+                  className={`input${contactError ? " input-error" : ""}`}
+                  value={contactId}
+                  onChange={(e) => {
+                    setContactId(e.target.value);
+                    clearFieldError("contact_id");
+                  }}
+                  aria-label="Registrant contact"
+                  aria-invalid={contactError ? true : undefined}
+                  aria-describedby={contactError ? "checkout-contact-error" : undefined}
+                >
+                  {contacts.map((contact) => (
+                    <option key={contact.id} value={contact.id}>
+                      {contact.name} — {contact.email}
+                      {contact.is_default ? " (default)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
+            <FieldError id="checkout-contact-error" message={contactError} />
             {showContactForm && (
-              <div
-                style={{
-                  marginTop: contacts.length > 0 ? 14 : 0,
-                  padding: 16,
-                  borderRadius: 12,
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-850)",
-                }}
-              >
+              <div className="dom-embedded">
                 <ContactForm
                   key={contactFormKey}
                   embedded
-                  submitLabel={contacts.length ? "Save contact" : "Save registrant contact"}
+                  submitLabel={
+                    contacts.length ? "Save contact" : "Save registrant contact"
+                  }
                   onSubmit={handleCreateContact}
                   onCancel={
                     contacts.length
@@ -360,25 +451,37 @@ function CheckoutForm({
         )}
       </div>
 
-      <div style={{ borderTop: "1px solid var(--border)", paddingTop: 16, display: "flex", flexDirection: "column", gap: 14 }}>
-        <div>
+      <div className="dom-form-section">
+        <div className="dom-field">
           <label className="input-label" htmlFor="checkout-nameservers">
             Nameservers (optional)
           </label>
           <textarea
             id="checkout-nameservers"
-            className="input"
+            className={`input${fieldErrors.nameservers ? " input-error" : ""}`}
             rows={2}
             value={nameservers}
-            onChange={(e) => setNameservers(e.target.value)}
+            onChange={(e) => {
+              setNameservers(e.target.value);
+              clearFieldError("nameservers");
+            }}
             placeholder="ns1.camoogroup.com, ns2.camoogroup.com"
+            aria-invalid={fieldErrors.nameservers ? true : undefined}
+            aria-describedby={
+              fieldErrors.nameservers ? "checkout-nameservers-error" : undefined
+            }
           />
-          <p className="input-hint" style={{ marginTop: 4 }}>
-            Comma or space separated. Leave blank to use Koraa&apos;s default nameservers.
+          <FieldError
+            id="checkout-nameservers-error"
+            message={fieldErrors.nameservers}
+          />
+          <p className="input-hint" style={{ marginTop: 6 }}>
+            Comma or space separated. Leave blank to use Koraa&apos;s default
+            nameservers.
           </p>
         </div>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+        <label className="dom-check">
           <input
             type="checkbox"
             checked={autoRenew}
@@ -387,28 +490,41 @@ function CheckoutForm({
           Enable automatic renewal
         </label>
 
-        <div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+        <div className="dom-field">
+          <label className="dom-check">
             <input
               type="checkbox"
               checked={connectToStore}
-              onChange={(e) => setConnectToStore(e.target.checked)}
+              onChange={(e) => {
+                setConnectToStore(e.target.checked);
+                if (!e.target.checked) {
+                  clearFieldError("store_id");
+                  clearFieldError("connect_to_store");
+                }
+              }}
               disabled={!stores.length}
             />
             Connect to one of my stores after registration
           </label>
           {!stores.length && (
-            <p className="input-hint" style={{ marginTop: 4 }}>
+            <p className="input-hint" style={{ marginTop: 6 }}>
               You do not have a store you can manage yet.
             </p>
           )}
           {connectToStore && stores.length > 0 && (
             <select
-              className="input"
+              id="checkout-store"
+              className={`input${storeFieldError ? " input-error" : ""}`}
               style={{ marginTop: 10 }}
               value={storeId}
-              onChange={(e) => setStoreId(e.target.value)}
+              onChange={(e) => {
+                setStoreId(e.target.value);
+                clearFieldError("store_id");
+                clearFieldError("connect_to_store");
+              }}
               aria-label="Store to connect"
+              aria-invalid={storeFieldError ? true : undefined}
+              aria-describedby={storeFieldError ? "checkout-store-error" : undefined}
             >
               {stores.map((store) => (
                 <option key={store.id} value={store.id}>
@@ -417,49 +533,38 @@ function CheckoutForm({
               ))}
             </select>
           )}
+          <FieldError id="checkout-store-error" message={storeFieldError} />
         </div>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          style={{
-            padding: "12px 14px",
-            borderRadius: 10,
-            border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-            background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-            display: "flex",
-            gap: 10,
-            alignItems: "flex-start",
-            fontSize: 14,
-            lineHeight: 1.5,
-          }}
+        <InlineAlert
+          tone="danger"
+          action={
+            onGoOrders && /already have an open/i.test(error) ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onGoOrders}
+              >
+                View orders
+              </button>
+            ) : undefined
+          }
         >
-          <HugeiconsIcon icon={AlertCircleIcon} size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-          <div>
-            <span>{error}</span>
-            {onGoOrders && /already have an open/i.test(error) && (
-              <div style={{ marginTop: 6 }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={onGoOrders}>
-                  View orders
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+          {error}
+        </InlineAlert>
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+      <div className="dom-checkout-footer">
         <div>
-          <div style={{ fontSize: 12, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 600 }}>
-            Estimated total
-          </div>
-          <div style={{ fontSize: 20, fontWeight: 700 }}>
+          <div className="dom-total-label">Estimated total</div>
+          <div className="dom-total-value">
             {estimatedTotal != null
               ? fmtXaf(estimatedTotal, currency)
               : "Confirmed on the next step"}
           </div>
-          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+          <div className="dom-total-note">
             Final price is calculated from the live registrar quote.
           </div>
         </div>
@@ -508,12 +613,14 @@ export default function BuyPanel({
   const [searchedFor, setSearchedFor] = useState("");
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [searchFieldError, setSearchFieldError] = useState("");
 
   const [transferDomain, setTransferDomain] = useState("");
   const [transferAuthCode, setTransferAuthCode] = useState("");
   const [transferChecking, setTransferChecking] = useState(false);
   const [transferCheck, setTransferCheck] = useState<DomainTransferCheck | null>(null);
   const [transferError, setTransferError] = useState("");
+  const [transferFieldErrors, setTransferFieldErrors] = useState<Record<string, string>>({});
 
   const [cart, setCart] = useState<DomainCartItem[]>([]);
   const [activeKey, setActiveKey] = useState("");
@@ -580,6 +687,7 @@ export default function BuyPanel({
     if (!text) return;
     setSearching(true);
     setSearchError("");
+    setSearchFieldError("");
     setResults(null);
     setSearchedFor(text);
     try {
@@ -589,9 +697,13 @@ export default function BuyPanel({
       );
       setResults(res.data.results);
     } catch (err) {
-      setSearchError(
-        apiError(err, "We could not check availability right now. Please try again.")
+      const parsed = parseApiError(
+        err,
+        "We could not check availability right now. Please try again."
       );
+      setSearchError(parsed.message);
+      setSearchFieldError(parsed.fieldErrors.domain || "");
+      if (parsed.fieldErrors.domain) focusById("buy-search-query");
     } finally {
       setSearching(false);
     }
@@ -607,6 +719,13 @@ export default function BuyPanel({
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!query.trim()) {
+      const message = "Enter a domain name or brand to search for.";
+      setSearchError(message);
+      setSearchFieldError(message);
+      focusById("buy-search-query");
+      return;
+    }
     void runSearch(query, ext);
   };
 
@@ -625,31 +744,58 @@ export default function BuyPanel({
     setActiveKey(key);
     setCompleted(null);
     toast.success(`${row.domain} added to your cart.`);
-    setTimeout(() => checkoutRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    setTimeout(
+      () => checkoutRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      50
+    );
+  };
+
+  const clearTransferFieldError = (key: string) => {
+    if (!transferFieldErrors[key]) return;
+    const next = { ...transferFieldErrors };
+    delete next[key];
+    setTransferFieldErrors(next);
+    if (!Object.keys(next).length) setTransferError("");
   };
 
   const handleTransferCheck = async (e: React.FormEvent) => {
     e.preventDefault();
     const domain = transferDomain.trim();
     const code = transferAuthCode.trim();
+    const errors: Record<string, string> = {};
     if (!domain) {
-      setTransferError("Enter the domain you want to transfer.");
-      return;
+      errors.domain = "Enter the domain you want to transfer, such as mybrand.com.";
     }
     if (!code) {
-      setTransferError("Enter the domain's authorization (EPP) code.");
+      errors.auth_code =
+        "Enter the authorization (EPP) code from your current registrar.";
+    }
+    if (Object.keys(errors).length) {
+      setTransferFieldErrors(errors);
+      setTransferError(
+        summarizeFieldErrors(errors, {
+          domain: "domain",
+          auth_code: "authorization (EPP) code",
+        })
+      );
+      focusFirstField(errors, TRANSFER_FIELD_IDS);
       return;
     }
     setTransferChecking(true);
     setTransferError("");
+    setTransferFieldErrors({});
     setTransferCheck(null);
     try {
       const res = await domainApi.validateTransfer(domain);
       setTransferCheck(res.data);
     } catch (err) {
-      setTransferError(
-        apiError(err, "We could not check this transfer right now. Please try again.")
+      const parsed = parseApiError(
+        err,
+        "We could not check this transfer right now. Please try again."
       );
+      setTransferError(parsed.message);
+      setTransferFieldErrors(parsed.fieldErrors);
+      focusFirstField(parsed.fieldErrors, TRANSFER_FIELD_IDS);
     } finally {
       setTransferChecking(false);
     }
@@ -672,8 +818,13 @@ export default function BuyPanel({
     setTransferCheck(null);
     setTransferDomain("");
     setTransferAuthCode("");
+    setTransferError("");
+    setTransferFieldErrors({});
     toast.success(`${domain} transfer added to your cart.`);
-    setTimeout(() => checkoutRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    setTimeout(
+      () => checkoutRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      50
+    );
   };
 
   const handleSuccess = (data: DomainPayResult) => {
@@ -685,35 +836,26 @@ export default function BuyPanel({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+    <div className="dom-stack">
       {/* ── Cart / checkout ── */}
-      <div ref={checkoutRef}>
+      <div ref={checkoutRef} className="dom-stack">
         {completed && (
-          <div
-            style={{
-              marginBottom: 20,
-              padding: 22,
-              borderRadius: 14,
-              border: "1px solid color-mix(in srgb, var(--success) 40%, var(--border))",
-              background: "color-mix(in srgb, var(--success) 8%, var(--surface-900))",
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-            }}
-          >
-            <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-              <HugeiconsIcon icon={CheckmarkCircle02Icon} size={22} style={{ flexShrink: 0, marginTop: 1 }} />
+          <section className="dom-panel dom-success-card">
+            <div className="dom-success-card__head">
+              <HugeiconsIcon
+                icon={CheckmarkCircle02Icon}
+                size={22}
+                style={{ flexShrink: 0, marginTop: 1, color: "var(--success-text)" }}
+              />
               <div>
-                <h3 style={{ margin: "0 0 4px", fontSize: 18, fontWeight: 700 }}>
-                  {completed.domain} is ready
-                </h3>
-                <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                <h3>{completed.domain} is ready</h3>
+                <p>
                   {completed.message ||
                     `Your ${kindLabel(completed.kind).toLowerCase()} completed successfully.`}
                 </p>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div className="dom-actions">
               {completed.registered_domain_id && onOpenDomain && (
                 <button
                   type="button"
@@ -736,77 +878,46 @@ export default function BuyPanel({
                 Buy another domain
               </button>
             </div>
-          </div>
+          </section>
         )}
 
         {cart.length > 0 ? (
-          <div
-            style={{
-              padding: 22,
-              borderRadius: 14,
-              border: "1px solid var(--border)",
-              background: "var(--surface-900)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 18,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <section className="dom-panel">
+            <div className="dom-cart-head">
               <HugeiconsIcon icon={ShoppingCart01Icon} size={19} />
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-                Your cart ({cart.length})
-              </h3>
+              <h3>Your cart ({cart.length})</h3>
+              <span className="dom-cart-head__hint">
+                Review items, then complete checkout for the selected domain.
+              </span>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div className="dom-cart-list">
               {cart.map((item) => {
                 const key = `${item.kind}:${item.domain}`;
-                const selected = activeItem && key === `${activeItem.kind}:${activeItem.domain}`;
+                const selected =
+                  activeItem && key === `${activeItem.kind}:${activeItem.domain}`;
                 return (
                   <div
                     key={key}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 12,
-                      flexWrap: "wrap",
-                      padding: "12px 14px",
-                      borderRadius: 10,
-                      border: `1.5px solid ${selected ? "var(--brand-600)" : "var(--border)"}`,
-                      background: selected
-                        ? "color-mix(in srgb, var(--brand-600) 6%, var(--surface-850))"
-                        : "var(--surface-850)",
-                    }}
+                    className={`dom-cart-item${selected ? " dom-cart-item--selected" : ""}`}
                   >
                     <button
                       type="button"
+                      className="dom-cart-item__main"
                       onClick={() => {
                         setActiveKey(key);
                         setCompleted(null);
                       }}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        padding: 0,
-                        textAlign: "left",
-                        cursor: "pointer",
-                        color: "inherit",
-                        flex: 1,
-                        minWidth: 160,
-                      }}
                     >
-                      <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: "anywhere" }}>
-                        {item.domain}
-                      </div>
-                      <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                      <div className="dom-cart-item__domain">{item.domain}</div>
+                      <div className="dom-cart-item__meta">
                         {kindLabel(item.kind)}
                         {item.price != null
                           ? ` · ${fmtXaf(item.price, item.currency || "XAF")}/yr`
                           : ""}
                       </div>
                     </button>
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <div className="dom-cart-item__actions">
                       {selected && !completed && (
                         <span className="badge badge-brand">Selected</span>
                       )}
@@ -826,10 +937,18 @@ export default function BuyPanel({
             </div>
 
             {activeItem && !completed && (
-              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 18 }}>
-                <h4 style={{ margin: "0 0 14px", fontSize: 16, fontWeight: 700 }}>
-                  Checkout — {activeItem.domain}
-                </h4>
+              <div className="dom-checkout-section">
+                <div className="dom-section-head" style={{ marginBottom: 14 }}>
+                  <div>
+                    <h4 className="dom-section-title" style={{ fontSize: 16 }}>
+                      Checkout — {activeItem.domain}
+                    </h4>
+                    <p className="dom-section-desc">
+                      Confirm the term, registrant contact and payment details for
+                      this domain.
+                    </p>
+                  </div>
+                </div>
                 <CheckoutForm
                   key={`${activeItem.kind}:${activeItem.domain}`}
                   item={activeItem}
@@ -850,65 +969,50 @@ export default function BuyPanel({
                 />
               </div>
             )}
-          </div>
+          </section>
         ) : (
           !completed && (
-            <div
-              style={{
-                padding: 22,
-                borderRadius: 14,
-                border: "1px dashed var(--border)",
-                display: "flex",
-                gap: 10,
-                alignItems: "center",
-                color: "var(--text-muted)",
-                fontSize: 14,
-              }}
-            >
-              <HugeiconsIcon icon={ShoppingCart01Icon} size={18} />
-              Your cart is empty. Search for a domain below or transfer one you already own.
-            </div>
+            <EmptyState
+              compact
+              icon={ShoppingCart01Icon}
+              description="Your cart is empty. Search for a domain below or transfer one you already own."
+            />
           )
         )}
       </div>
 
       {/* ── Search ── */}
-      <div
-        style={{
-          padding: 22,
-          borderRadius: 14,
-          border: "1px solid var(--border)",
-          background: "var(--surface-900)",
-          display: "flex",
-          flexDirection: "column",
-          gap: 16,
-        }}
-      >
+      <section className="dom-panel">
         <div>
-          <h3 style={{ margin: "0 0 4px", fontSize: 17, fontWeight: 700 }}>
-            Search for a domain
-          </h3>
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)" }}>
+          <h3 className="dom-panel__title">Search for a domain</h3>
+          <p className="dom-panel__desc">
             Check live availability and pricing across our extensions.
           </p>
         </div>
-        <form onSubmit={handleSearch} style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <form onSubmit={handleSearch} className="dom-search-row" noValidate>
           <input
-            className="input"
+            id="buy-search-query"
+            className={`input dom-search-input${searchFieldError ? " input-error" : ""}`}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (searchFieldError) {
+                setSearchFieldError("");
+                setSearchError("");
+              }
+            }}
             placeholder="mybrand or mybrand.com"
             aria-label="Domain name to search"
             autoComplete="off"
             spellCheck={false}
-            style={{ flex: "1 1 220px", minWidth: 0 }}
+            aria-invalid={searchFieldError ? true : undefined}
+            aria-describedby={searchFieldError ? "buy-search-query-error" : undefined}
           />
           <select
-            className="input"
+            className="input dom-search-select"
             value={ext}
             onChange={(e) => setExt(e.target.value)}
             aria-label="Extension"
-            style={{ width: "auto", minWidth: 150 }}
           >
             <option value="all">All extensions</option>
             {tldOptions.map((t) => (
@@ -926,59 +1030,26 @@ export default function BuyPanel({
             Search
           </button>
         </form>
+        <FieldError id="buy-search-query-error" message={searchFieldError} />
 
-        {searchError && (
-          <div
-            role="alert"
-            style={{
-              padding: "12px 14px",
-              borderRadius: 10,
-              border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-              background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-              fontSize: 14,
-            }}
-          >
-            {searchError}
-          </div>
-        )}
+        {searchError && <InlineAlert tone="danger">{searchError}</InlineAlert>}
 
         {results && results.length > 0 && (
-          <div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 8 }}>
+          <div className="dom-results">
+            <div className="dom-results__caption">
               Results for <strong>{searchedFor}</strong>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden" }}>
+            <div className="dom-result-list">
               {results.map((row) => {
                 const added = inCart(row.domain, "register");
                 return (
                   <div
                     key={row.domain}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 12,
-                      flexWrap: "wrap",
-                      padding: "12px 14px",
-                      borderTop: "1px solid var(--border)",
-                      background: row.available ? "var(--surface-900)" : "var(--surface-850)",
-                    }}
+                    className={`dom-result-row${row.available ? "" : " dom-result-row--taken"}`}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <div className="dom-result-row__main">
                       <span
-                        style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: 8,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          background: row.available
-                            ? "var(--brand-tint)"
-                            : "var(--surface-700)",
-                          color: row.available ? "var(--brand-text)" : "var(--text-muted)",
-                          flexShrink: 0,
-                        }}
+                        className={`dom-result-row__icon${row.available ? " dom-result-row__icon--available" : ""}`}
                       >
                         <HugeiconsIcon
                           icon={row.available ? Tick02Icon : Cancel01Icon}
@@ -986,10 +1057,10 @@ export default function BuyPanel({
                         />
                       </span>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: "anywhere" }}>
-                          {row.domain}
-                        </div>
-                        <div style={{ fontSize: 12, color: row.available ? "var(--success-text)" : "var(--text-muted)" }}>
+                        <div className="dom-result-row__domain">{row.domain}</div>
+                        <div
+                          className={`dom-result-row__status${row.available ? " dom-result-row__status--available" : ""}`}
+                        >
                           {row.available ? "Available" : "Taken"}
                           {row.available && row.renew_price != null
                             ? ` · renews at ${fmtXaf(row.renew_price, row.currency)}/yr`
@@ -997,13 +1068,13 @@ export default function BuyPanel({
                         </div>
                       </div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div className="dom-result-row__side">
                       {row.available ? (
                         <>
-                          <div style={{ fontWeight: 600, fontSize: 14 }}>
+                          <span className="dom-price">
                             {fmtXaf(row.register_price ?? row.price, row.currency)}
-                            <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 400 }}>/yr</span>
-                          </div>
+                            <span className="dom-price__unit">/yr</span>
+                          </span>
                           <button
                             type="button"
                             className={`btn btn-sm ${added ? "btn-secondary" : "btn-primary"}`}
@@ -1020,6 +1091,7 @@ export default function BuyPanel({
                             setTransferDomain(row.domain);
                             setTransferCheck(null);
                             setTransferError("");
+                            setTransferFieldErrors({});
                           }}
                         >
                           Transfer instead
@@ -1032,63 +1104,78 @@ export default function BuyPanel({
             </div>
           </div>
         )}
-      </div>
+        {results && results.length === 0 && (
+          <EmptyState
+            compact
+            description={`No availability results found for "${searchedFor}". Try another spelling or extension.`}
+          />
+        )}
+      </section>
 
       {/* ── Transfer ── */}
-      <div
-        style={{
-          padding: 22,
-          borderRadius: 14,
-          border: "1px solid var(--border)",
-          background: "var(--surface-900)",
-          display: "flex",
-          flexDirection: "column",
-          gap: 16,
-        }}
-      >
+      <section className="dom-panel">
         <div>
-          <h3 style={{ margin: "0 0 4px", fontSize: 17, fontWeight: 700 }}>
-            Transfer an existing domain
-          </h3>
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)" }}>
-            Move a domain you own elsewhere to Koraa. Check eligibility first.
+          <h3 className="dom-panel__title">Transfer an existing domain</h3>
+          <p className="dom-panel__desc">
+            Move a domain you own elsewhere to Koraa. Check eligibility first,
+            then add it to your cart.
           </p>
         </div>
-        <form onSubmit={handleTransferCheck} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-            <div>
+        <form onSubmit={handleTransferCheck} className="dom-form" noValidate>
+          <div className="dom-form-grid">
+            <div className="dom-field">
               <label className="input-label" htmlFor="transfer-domain">
                 Domain
               </label>
               <input
                 id="transfer-domain"
-                className="input"
+                className={`input${transferFieldErrors.domain ? " input-error" : ""}`}
                 value={transferDomain}
                 onChange={(e) => {
                   setTransferDomain(e.target.value);
                   setTransferCheck(null);
+                  clearTransferFieldError("domain");
                 }}
-                placeholder="mybrand.com"
+                placeholder="e.g. mybrand.com"
                 autoComplete="off"
                 spellCheck={false}
+                aria-invalid={transferFieldErrors.domain ? true : undefined}
+                aria-describedby={
+                  transferFieldErrors.domain ? "transfer-domain-error" : undefined
+                }
+              />
+              <FieldError
+                id="transfer-domain-error"
+                message={transferFieldErrors.domain}
               />
             </div>
-            <div>
+            <div className="dom-field">
               <label className="input-label" htmlFor="transfer-code">
                 Authorization (EPP) code
               </label>
               <input
                 id="transfer-code"
-                className="input"
+                className={`input${transferFieldErrors.auth_code ? " input-error" : ""}`}
                 value={transferAuthCode}
-                onChange={(e) => setTransferAuthCode(e.target.value)}
+                onChange={(e) => {
+                  setTransferAuthCode(e.target.value);
+                  clearTransferFieldError("auth_code");
+                }}
                 placeholder="From your current registrar"
                 autoComplete="off"
                 spellCheck={false}
+                aria-invalid={transferFieldErrors.auth_code ? true : undefined}
+                aria-describedby={
+                  transferFieldErrors.auth_code ? "transfer-code-error" : undefined
+                }
+              />
+              <FieldError
+                id="transfer-code-error"
+                message={transferFieldErrors.auth_code}
               />
             </div>
           </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="dom-form-actions">
             <button type="submit" className="btn btn-secondary" disabled={transferChecking}>
               {transferChecking ? (
                 <>
@@ -1101,39 +1188,13 @@ export default function BuyPanel({
             </button>
           </div>
         </form>
-        {transferError && (
-          <p role="alert" style={{ margin: 0, color: "var(--danger-text)", fontSize: 14 }}>
-            {transferError}
-          </p>
-        )}
+        {transferError && <InlineAlert tone="danger">{transferError}</InlineAlert>}
         {transferCheck && (
-          <div
-            style={{
-              padding: 14,
-              borderRadius: 12,
-              border: `1px solid ${
-                transferCheck.transferable
-                  ? "color-mix(in srgb, var(--success) 40%, var(--border))"
-                  : "color-mix(in srgb, var(--warning) 40%, var(--border))"
-              }`,
-              background: transferCheck.transferable
-                ? "color-mix(in srgb, var(--success) 8%, var(--surface-900))"
-                : "color-mix(in srgb, var(--warning) 8%, var(--surface-900))",
-              display: "flex",
-              flexDirection: "column",
-              gap: 10,
-            }}
-          >
-            <div style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5 }}>
-              <HugeiconsIcon
-                icon={transferCheck.transferable ? CheckmarkCircle02Icon : AlertCircleIcon}
-                size={18}
-                style={{ flexShrink: 0, marginTop: 2 }}
-              />
-              <span>{transferCheck.message}</span>
-            </div>
-            {transferCheck.transferable && (
-              <div>
+          <InlineAlert
+            tone={transferCheck.transferable ? "success" : "warning"}
+            role="status"
+            action={
+              transferCheck.transferable ? (
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
@@ -1144,43 +1205,44 @@ export default function BuyPanel({
                     ? "Transfer in cart"
                     : "Add transfer to cart"}
                 </button>
-              </div>
-            )}
-          </div>
+              ) : undefined
+            }
+          >
+            {transferCheck.message}
+          </InlineAlert>
         )}
-      </div>
+      </section>
 
       {/* ── Prices table ── */}
-      <div
-        style={{
-          padding: 22,
-          borderRadius: 14,
-          border: "1px solid var(--border)",
-          background: "var(--surface-900)",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-            Extension prices
-          </h3>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={loadPrices} disabled={pricesLoading}>
+      <section className="dom-panel">
+        <div className="dom-panel__head">
+          <div>
+            <h3 className="dom-panel__title">Extension prices</h3>
+            <p className="dom-panel__desc">
+              Live registration, renewal and transfer pricing from the registrar.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={loadPrices}
+            disabled={pricesLoading}
+          >
             {pricesLoading ? "Refreshing…" : "Refresh prices"}
           </button>
         </div>
         {pricesLoading ? (
-          <div style={{ display: "flex", gap: 8, alignItems: "center", color: "var(--text-muted)", fontSize: 14 }}>
-            <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
-            Loading live prices…
-          </div>
+          <LoadingRow>Loading live prices…</LoadingRow>
         ) : pricesError ? (
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)" }}>{pricesError}</p>
+          <InlineAlert tone="danger">{pricesError}</InlineAlert>
         ) : priceRows.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)" }}>
-            No extensions are available right now.
-          </p>
+          <EmptyState
+            compact
+            description="No extensions are available right now."
+          />
         ) : (
           <div className="table-container" style={{ overflowX: "auto" }}>
-            <table className="table" style={{ width: "100%" }}>
+            <table className="table dom-price-table">
               <thead>
                 <tr>
                   <th>Extension</th>
@@ -1203,11 +1265,11 @@ export default function BuyPanel({
           </div>
         )}
         {prices?.stale && (
-          <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--text-muted)" }}>
+          <p className="dom-price-note">
             Showing cached prices while the registrar is unreachable.
           </p>
         )}
-      </div>
+      </section>
     </div>
   );
 }

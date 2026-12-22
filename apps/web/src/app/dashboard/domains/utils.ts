@@ -1,18 +1,16 @@
 import type { DomainOrderStatus, RegisteredDomain } from "@/lib/api";
+import {
+  apiErrorMessage,
+  parseApiError,
+} from "@/lib/domainErrors";
+
+export { parseApiError };
+export type { ParsedApiError } from "@/lib/domainErrors";
+
+export type StatusTone = "success" | "warning" | "danger" | "neutral" | "brand";
 
 export function apiError(err: any, fallback: string): string {
-  const data = err?.response?.data;
-  if (typeof data?.detail === "string" && data.detail) return data.detail;
-  if (typeof data?.error === "string" && data.error) return data.error;
-  if (typeof data === "string" && data) return data;
-  if (data && typeof data === "object") {
-    const first = Object.values(data).flat().find((v) => typeof v === "string");
-    if (typeof first === "string" && first) return first;
-  }
-  if (err?.message && !String(err.message).startsWith("Request failed")) {
-    return err.message;
-  }
-  return fallback;
+  return apiErrorMessage(err, fallback);
 }
 
 export function fmtXaf(amount: number | string | null | undefined, currency = "XAF"): string {
@@ -48,49 +46,47 @@ export function fmtDateTime(value: string | null | undefined): string {
 
 export function domainStatusMeta(status: RegisteredDomain["status"]): {
   label: string;
-  color: string;
-  bg: string;
+  tone: StatusTone;
 } {
   switch (status) {
     case "active":
-      return { label: "Active", color: "#16a34a", bg: "rgba(34,197,94,0.12)" };
+      return { label: "Active", tone: "success" };
     case "pending":
-      return { label: "Pending", color: "#d97706", bg: "rgba(245,158,11,0.12)" };
+      return { label: "Pending", tone: "warning" };
     case "transferring":
-      return { label: "Transferring", color: "#2563eb", bg: "rgba(59,130,246,0.12)" };
+      return { label: "Transferring", tone: "brand" };
     case "suspended":
-      return { label: "Suspended", color: "#dc2626", bg: "rgba(239,68,68,0.12)" };
+      return { label: "Suspended", tone: "danger" };
     case "expired":
-      return { label: "Expired", color: "#dc2626", bg: "rgba(239,68,68,0.12)" };
+      return { label: "Expired", tone: "danger" };
     case "cancelled":
-      return { label: "Cancelled", color: "#64748b", bg: "rgba(100,116,139,0.12)" };
+      return { label: "Cancelled", tone: "neutral" };
     default:
-      return { label: String(status), color: "#64748b", bg: "rgba(100,116,139,0.12)" };
+      return { label: String(status), tone: "neutral" };
   }
 }
 
 export function orderStatusMeta(status: DomainOrderStatus): {
   label: string;
-  color: string;
-  bg: string;
+  tone: StatusTone;
 } {
   switch (status) {
     case "pending":
-      return { label: "Pending", color: "#64748b", bg: "rgba(100,116,139,0.12)" };
+      return { label: "Pending", tone: "neutral" };
     case "awaiting_payment":
-      return { label: "Awaiting payment", color: "#d97706", bg: "rgba(245,158,11,0.12)" };
+      return { label: "Awaiting payment", tone: "warning" };
     case "paid":
-      return { label: "Paid", color: "#2563eb", bg: "rgba(59,130,246,0.12)" };
+      return { label: "Paid", tone: "brand" };
     case "provisioning":
-      return { label: "Provisioning", color: "#2563eb", bg: "rgba(59,130,246,0.12)" };
+      return { label: "Provisioning", tone: "brand" };
     case "completed":
-      return { label: "Completed", color: "#16a34a", bg: "rgba(34,197,94,0.12)" };
+      return { label: "Completed", tone: "success" };
     case "failed":
-      return { label: "Failed", color: "#dc2626", bg: "rgba(239,68,68,0.12)" };
+      return { label: "Failed", tone: "danger" };
     case "provisioning_failed":
-      return { label: "Provisioning failed", color: "#dc2626", bg: "rgba(239,68,68,0.12)" };
+      return { label: "Provisioning failed", tone: "danger" };
     default:
-      return { label: String(status), color: "#64748b", bg: "rgba(100,116,139,0.12)" };
+      return { label: String(status), tone: "neutral" };
   }
 }
 

@@ -270,6 +270,24 @@ class TestNormaliseMsisdn:
         with pytest.raises(fapshi.FapshiRejected):
             fapshi.normalise_msisdn(raw)
 
+    def test_malformed_message_is_customer_facing(self):
+        with pytest.raises(fapshi.FapshiRejected) as exc:
+            fapshi.normalise_msisdn("abcdefghi")
+        text = str(exc.value)
+        assert "Enter a valid mobile money number" in text
+        assert "abcdefghi" not in text
+        assert "None" not in text
+
+    def test_foreign_and_invalid_messages_name_the_fix(self):
+        with pytest.raises(fapshi.FapshiRejected) as foreign:
+            fapshi.normalise_msisdn("+33612345678")
+        assert "Cameroonian" in str(foreign.value)
+        assert "+33612345678" not in str(foreign.value)
+        with pytest.raises(fapshi.FapshiRejected) as invalid:
+            fapshi.normalise_msisdn("67000")
+        assert "Cameroonian mobile number" in str(invalid.value)
+        assert "67000" not in str(invalid.value)
+
 
 class TestInferMedium:
     @pytest.mark.parametrize("msisdn", ["670000000", "677123456", "650000000", "654999999"])

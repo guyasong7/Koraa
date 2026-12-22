@@ -488,6 +488,28 @@ class TestPaymentInitiation:
         assert "Insufficient balance" in txn.metadata["error"]
         assert DomainActivity.objects.filter(action="order.payment_rejected").exists()
 
+    def test_initiate_rejection_hides_raw_gateway_payload(self, user, monkeypatch, db):
+        order = make_order(user)
+
+        def reject(**kwargs):
+            raise fapshi.FapshiRejected(
+                'Fapshi POST /direct-pay returned 400: {"message":"IP not whitelisted"}'
+            )
+
+        monkeypatch.setattr(fapshi, "direct_pay", reject)
+        with pytest.raises(payments.DomainPaymentError) as exc:
+            payments.initiate_order_payment(order.id, user, "670000000")
+        message = exc.value.message
+        assert "Fapshi" not in message
+        assert "IP not whitelisted" not in message
+        assert "payment service could not start" in message.lower()
+        order.refresh_from_db()
+        assert "IP not whitelisted" not in order.error_message
+        assert "IP not whitelisted" in order.payment_transaction.metadata["error"]
+        activity = DomainActivity.objects.get(action="order.payment_rejected")
+        assert "Fapshi" not in activity.message
+        assert "IP not whitelisted" not in activity.message
+
     def test_initiate_unavailable_leaves_unresolved(self, user, monkeypatch, db):
         order = make_order(user)
 

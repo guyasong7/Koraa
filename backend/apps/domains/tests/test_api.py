@@ -269,6 +269,32 @@ class TestContactsAPI:
         assert response.status_code == 400
         assert set(response.data) >= {"name", "email", "phone"}
 
+    def test_contact_errors_are_field_specific_and_human_readable(self, auth_client):
+        response = auth_client.post(
+            f"{API}/contact/",
+            {
+                "name": "A",
+                "email": "not-an-email",
+                "address_1": "ab",
+                "city": "Y",
+                "state": "C",
+                "ccode": "CMR",
+                "zipcode": "0",
+                "phone_cc": "2377",
+                "phone": "12",
+            },
+            format="json",
+        )
+        assert response.status_code == 400
+        assert "Full name must be at least 2 characters." in str(response.data["name"])
+        assert "valid email address" in str(response.data["email"]).lower()
+        assert "2 letters" in str(response.data["ccode"])
+        assert "4–12 digits" in str(response.data["phone"])
+        for message in response.data.values():
+            text = str(message)
+            assert "Ensure this field" not in text
+            assert "This field may not be blank" not in text
+
     def test_patch_syncs_existing_camoo_contact(self, auth_client, user, camoo_fake):
         contact = make_contact(user, camoo_contact_id="cont-1")
         camoo_fake.route("POST", "/contacts/edit", result={"id": "cont-1"})
@@ -343,6 +369,20 @@ class TestOrdersAPI:
         )
         assert response.status_code == 400
         assert "registrant contact" in response.data["detail"]
+
+    def test_order_field_errors_are_specific_and_readable(self, auth_client, user):
+        response = auth_client.post(
+            f"{API}/orders/",
+            {"kind": "bogus", "domain": "", "years": 99},
+            format="json",
+        )
+        assert response.status_code == 400
+        assert "registration, transfer or renewal" in str(response.data["kind"])
+        assert "domain name" in str(response.data["domain"]).lower()
+        assert "1 and 10" in str(response.data["years"])
+        for message in response.data.values():
+            assert "Ensure this field" not in str(message)
+            assert "Invalid choice" not in str(message)
 
     def test_create_order_pricing_unavailable_is_503(
         self, auth_client, user, camoo_fake
@@ -581,6 +621,26 @@ class TestOwnedDomainsAPI:
             format="json",
         )
         assert response.status_code == 400
+
+    def test_nameservers_error_names_field_and_fix(self, auth_client, user):
+        domain = make_domain(user, "example.cm")
+        malformed = auth_client.put(
+            f"{API}/{domain.id}/nameservers/",
+            {"nameservers": ["not a hostname", "ns2.example.com"]},
+            format="json",
+        )
+        assert malformed.status_code == 400
+        assert "Nameservers" in malformed.data["detail"]
+        assert "ns1.example.com" in malformed.data["detail"]
+        assert "not a hostname" in malformed.data["detail"]
+        too_few = auth_client.post(
+            f"{API}/{domain.id}/nameservers/",
+            {"nameservers": ["only-one.test"]},
+            format="json",
+        )
+        assert too_few.status_code == 400
+        assert "Nameservers" in too_few.data["detail"]
+        assert "at least two hostnames" in too_few.data["detail"].lower()
 
     def test_theft_protection_whois_privacy_lifecycle(self, auth_client, user, camoo_fake):
         domain = make_domain(user, "example.cm")

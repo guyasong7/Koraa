@@ -357,14 +357,18 @@ def normalise_msisdn(raw: str) -> str:
         # Region "CM" so a bare local number parses; an explicit +237 still wins.
         parsed = phonenumbers.parse(text, "CM")
     except phonenumbers.NumberParseException as exc:
-        raise FapshiRejected(f"{raw!r} is not a usable phone number.") from exc
+        raise FapshiRejected(
+            "Enter a valid mobile money number, such as 6 70 00 00 00."
+        ) from exc
 
     if parsed.country_code != 237:
         raise FapshiRejected(
             "Mobile money payments only work with Cameroonian numbers (+237)."
         )
     if not phonenumbers.is_valid_number(parsed):
-        raise FapshiRejected(f"{raw!r} is not a valid Cameroonian number.")
+        raise FapshiRejected(
+            "Enter a valid Cameroonian mobile number, such as 6 70 00 00 00."
+        )
 
     national = str(parsed.national_number)
     # Every Cameroonian mobile number is nine digits beginning with 6. Landlines

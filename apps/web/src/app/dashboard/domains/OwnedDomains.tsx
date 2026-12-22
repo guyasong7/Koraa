@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlertCircleIcon,
   ArrowRight01Icon,
   GlobalIcon,
   Loading03Icon,
@@ -17,6 +16,12 @@ import {
 } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import DomainDetail from "./DomainDetail";
+import {
+  EmptyState,
+  InlineAlert,
+  LoadingRow,
+  ToneBadge,
+} from "./DomainUi";
 import { apiError, domainStatusMeta, fmtDate } from "./utils";
 
 export default function OwnedDomains({
@@ -85,73 +90,37 @@ export default function OwnedDomains({
       );
     }
     if (loading) {
-      return (
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "center",
-            color: "var(--text-muted)",
-            fontSize: 14,
-            padding: "24px 0",
-          }}
-        >
-          <HugeiconsIcon icon={Loading03Icon} size={17} className="spin" />
-          Loading domain…
-        </div>
-      );
+      return <LoadingRow>Loading domain…</LoadingRow>;
     }
     return (
-      <div
-        style={{
-          padding: "40px 24px",
-          borderRadius: 14,
-          border: "1px dashed var(--border)",
-          textAlign: "center",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 10,
-        }}
-      >
-        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-          Domain not found
-        </h3>
-        <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)" }}>
-          It may have been removed or belongs to another account.
-        </p>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => onSelectDomain(null)}
-        >
-          Back to my domains
-        </button>
-      </div>
+      <EmptyState
+        icon={GlobalIcon}
+        title="Domain not found"
+        description="It may have been removed or belongs to another account."
+        action={
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onSelectDomain(null)}
+          >
+            Back to my domains
+          </button>
+        }
+      />
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
+    <div className="dom-stack">
+      <div className="dom-section-head">
         <div>
-          <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>
-            My domains
-          </h2>
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-            Manage renewals, nameservers, DNS, DNSSEC, contacts and store connections
-            for domains you own through Koraa.
+          <h2>My domains</h2>
+          <p>
+            Manage renewals, nameservers, DNS, DNSSEC, contacts and store
+            connections for domains you own through Koraa.
           </p>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div className="dom-actions">
           <button
             type="button"
             className="btn btn-secondary"
@@ -172,169 +141,64 @@ export default function OwnedDomains({
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          style={{
-            padding: "12px 14px",
-            borderRadius: 10,
-            border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-            background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-            display: "flex",
-            gap: 10,
-            alignItems: "flex-start",
-            fontSize: 14,
-          }}
-        >
-          <HugeiconsIcon
-            icon={AlertCircleIcon}
-            size={17}
-            style={{ flexShrink: 0, marginTop: 2 }}
-          />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
       {loading ? (
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "center",
-            color: "var(--text-muted)",
-            fontSize: 14,
-            padding: "24px 0",
-          }}
-        >
-          <HugeiconsIcon icon={Loading03Icon} size={17} className="spin" />
-          Loading your domains…
-        </div>
+        <LoadingRow>Loading your domains…</LoadingRow>
       ) : domains.length === 0 ? (
-        <div
-          style={{
-            padding: "44px 24px",
-            borderRadius: 14,
-            border: "1px dashed var(--border)",
-            textAlign: "center",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <HugeiconsIcon
-            icon={GlobalIcon}
-            size={36}
-            strokeWidth={1.5}
-            color="var(--text-muted)"
-          />
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-            You do not own any domains yet
-          </h3>
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", maxWidth: 430 }}>
-            Register a new domain or transfer one you already own, then manage it
-            right here.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 6 }}
-            onClick={onGoBuy}
-          >
-            Search domains
-          </button>
-        </div>
+        <EmptyState
+          icon={GlobalIcon}
+          title="You do not own any domains yet"
+          description="Register a new domain or transfer one you already own, then manage it right here."
+          action={
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onGoBuy}
+            >
+              Search domains
+            </button>
+          }
+        />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="dom-domain-list">
           {domains.map((d) => {
             const meta = domainStatusMeta(d.status);
             return (
               <button
                 key={d.id}
                 type="button"
+                className="dom-domain-row"
                 onClick={() => onSelectDomain(d.id)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 14,
-                  flexWrap: "wrap",
-                  padding: "16px 18px",
-                  borderRadius: 14,
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-900)",
-                  cursor: "pointer",
-                  textAlign: "left",
-                  color: "inherit",
-                  width: "100%",
-                }}
               >
-                <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 10,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 16,
-                        fontWeight: 700,
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {d.domain}
-                    </span>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        padding: "2px 9px",
-                        borderRadius: 999,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        color: meta.color,
-                        background: meta.bg,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {meta.label}
-                    </span>
+                <div className="dom-domain-row__main">
+                  <div className="dom-domain-row__title-line">
+                    <span className="dom-domain-row__name">{d.domain}</span>
+                    <ToneBadge tone={meta.tone}>{meta.label}</ToneBadge>
                     {d.store_name && (
-                      <span className="badge badge-brand">{d.store_name}</span>
+                      <ToneBadge tone="brand">{d.store_name}</ToneBadge>
                     )}
                   </div>
-                  <div
-                    style={{
-                      marginTop: 5,
-                      fontSize: 13,
-                      color: "var(--text-muted)",
-                      display: "flex",
-                      gap: 12,
-                      flexWrap: "wrap",
-                    }}
-                  >
+                  <div className="dom-domain-row__meta">
                     <span>Expires {fmtDate(d.expires_at)}</span>
-                    <span>{d.auto_renew ? "Auto-renew on" : "Auto-renew off"}</span>
-                    <span>
-                      {d.theft_protection ? "Transfer lock on" : "Transfer lock off"}
+                    <span className={d.auto_renew ? "dom-meta--on" : undefined}>
+                      Auto-renew {d.auto_renew ? "on" : "off"}
                     </span>
-                    <span>{d.whois_privacy ? "WHOIS privacy on" : "WHOIS privacy off"}</span>
+                    <span
+                      className={
+                        d.theft_protection ? "dom-meta--on" : undefined
+                      }
+                    >
+                      Transfer lock {d.theft_protection ? "on" : "off"}
+                    </span>
+                    <span
+                      className={d.whois_privacy ? "dom-meta--on" : undefined}
+                    >
+                      WHOIS privacy {d.whois_privacy ? "on" : "off"}
+                    </span>
                   </div>
                 </div>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: "var(--brand-text)",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                <span className="dom-domain-row__action">
                   Manage
                   <HugeiconsIcon icon={ArrowRight01Icon} size={15} />
                 </span>

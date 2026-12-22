@@ -33,85 +33,117 @@ import { toast } from "@/lib/toast";
 import ContactForm from "./ContactForm";
 import OrderPayControl from "./OrderPayControl";
 import {
+  EmptyState,
+  FieldError,
+  InlineAlert,
+  LoadingRow,
+  ToneBadge,
+} from "./DomainUi";
+import {
   apiError,
   domainStatusMeta,
   fmtDate,
   fmtDateTime,
   fmtXaf,
+  parseApiError,
   parseNameservers,
 } from "./utils";
 
-type DetailTab =
-  | "overview"
-  | "renew"
-  | "nameservers"
-  | "dns"
-  | "dnssec"
-  | "contact"
-  | "activity";
+type DetailTab = "overview" | "renewal" | "dns" | "contact" | "activity";
+type DnsTab = "nameservers" | "dns-records" | "dnssec";
 
 const DETAIL_TABS: Array<{ id: DetailTab; label: string }> = [
   { id: "overview", label: "Overview" },
-  { id: "renew", label: "Renew" },
-  { id: "nameservers", label: "Nameservers" },
-  { id: "dns", label: "DNS records" },
-  { id: "dnssec", label: "DNSSEC" },
+  { id: "renewal", label: "Renewal" },
+  { id: "dns", label: "DNS" },
   { id: "contact", label: "Contact" },
   { id: "activity", label: "Activity" },
 ];
 
-function Panel({
-  children,
-  style,
-}: {
-  children: React.ReactNode;
-  style?: React.CSSProperties;
-}) {
-  return (
-    <div
-      style={{
-        padding: 20,
-        borderRadius: 14,
-        border: "1px solid var(--border)",
-        background: "var(--surface-900)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 16,
-        ...style,
-      }}
-    >
-      {children}
-    </div>
-  );
+const DNS_TABS: Array<{ id: DnsTab; label: string }> = [
+  { id: "nameservers", label: "Nameservers" },
+  { id: "dns-records", label: "DNS records" },
+  { id: "dnssec", label: "DNSSEC" },
+];
+
+const DNS_FIELD_IDS: Record<string, string> = {
+  type: "dns-type",
+  host: "dns-host",
+  value: "dns-value",
+  ttl: "dns-ttl",
+  priority: "dns-priority",
+  weight: "dns-weight",
+  port: "dns-port",
+};
+
+const DS_FIELD_IDS: Record<string, string> = {
+  key_tag: "ds-key-tag",
+  algorithm: "ds-algorithm",
+  digest_type: "ds-digest-type",
+  digest: "ds-digest",
+};
+
+function focusById(id: string) {
+  const el = document.getElementById(id);
+  if (el instanceof HTMLElement) el.focus();
 }
 
-function InlineError({ message }: { message: string }) {
-  return (
-    <div
-      role="alert"
-      style={{
-        padding: "12px 14px",
-        borderRadius: 10,
-        border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-        background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-        display: "flex",
-        gap: 10,
-        alignItems: "flex-start",
-        fontSize: 14,
-        lineHeight: 1.5,
-      }}
-    >
-      <HugeiconsIcon
-        icon={AlertCircleIcon}
-        size={17}
-        style={{ flexShrink: 0, marginTop: 2 }}
-      />
-      <span>{message}</span>
-    </div>
-  );
+function focusFirstField(
+  errors: Record<string, string>,
+  idMap: Record<string, string>
+) {
+  const first = Object.keys(errors).find((key) => idMap[key]);
+  if (first) focusById(idMap[first]);
 }
 
-function DnsPanel({
+function inferDnsFieldErrors(message: string): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const lower = message.toLowerCase();
+  if (lower.includes("srv records need a priority, weight and port")) {
+    return { priority: message, weight: message, port: message };
+  }
+  if (lower.includes("record type")) errors.type = message;
+  if (/\bhost\b/.test(lower) || lower.includes("wildcard")) {
+    errors.host = message;
+  }
+  if (
+    lower.includes("record value") ||
+    lower.includes("a record value") ||
+    lower.includes("aaaa record") ||
+    lower.includes("cname") ||
+    lower.includes("mx record") ||
+    lower.includes("txt record") ||
+    /^enter the .*value/.test(lower)
+  ) {
+    errors.value = message;
+  }
+  if (/\bttl\b/.test(lower)) errors.ttl = message;
+  if (/\bpriority\b/.test(lower) && !errors.priority) {
+    errors.priority = message;
+  }
+  if (/\bweight\b/.test(lower) && !errors.weight) {
+    errors.weight = message;
+  }
+  if (/\bport\b/.test(lower) && !errors.port) {
+    errors.port = message;
+  }
+  return errors;
+}
+
+function inferDsFieldErrors(message: string): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const lower = message.toLowerCase();
+  if (/\bkey tag\b/.test(lower)) errors.key_tag = message;
+  if (/\balgorithm\b/.test(lower)) errors.algorithm = message;
+  if (lower.includes("digest type")) {
+    errors.digest_type = message;
+  } else if (/\bdigest\b/.test(lower)) {
+    errors.digest = message;
+  }
+  return errors;
+}
+
+function DnsRecordsPanel({
   domain,
   onActivated,
 }: {
@@ -123,6 +155,7 @@ function DnsPanel({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [recordType, setRecordType] = useState("A");
   const [host, setHost] = useState("@");
   const [value, setValue] = useState("");
@@ -148,6 +181,14 @@ function DnsPanel({
     void load();
   }, [load]);
 
+  const clearFieldError = (key: string) => {
+    if (!fieldErrors[key]) return;
+    const next = { ...fieldErrors };
+    delete next[key];
+    setFieldErrors(next);
+    if (!Object.keys(next).length) setFormError("");
+  };
+
   const activate = async () => {
     setBusy(true);
     setError("");
@@ -165,42 +206,79 @@ function DnsPanel({
 
   const addRecord = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldErrors({});
     setFormError("");
+    const nextErrors: Record<string, string> = {};
+    const trimmedHost = host.trim() || "@";
     const trimmedValue = value.trim();
+    if (trimmedHost.includes(" ")) {
+      nextErrors.host = "Enter a DNS host without spaces, such as @ or www.";
+    }
     if (!trimmedValue) {
-      setFormError("Enter the record value.");
+      nextErrors.value = "Enter the record value.";
+    }
+    let ttlNumber = 14400;
+    if (ttl.trim() !== "") {
+      ttlNumber = Number(ttl);
+      if (!Number.isInteger(ttlNumber)) {
+        nextErrors.ttl =
+          "Enter TTL as a whole number of seconds, such as 14400.";
+      } else if (ttlNumber < 60 || ttlNumber > 86400) {
+        nextErrors.ttl = "TTL must be between 60 and 86400 seconds.";
+      }
+    }
+    let priorityNumber: number | null = null;
+    if (priority.trim() !== "") {
+      priorityNumber = Number(priority);
+      if (
+        !Number.isInteger(priorityNumber) ||
+        priorityNumber < 0 ||
+        priorityNumber > 65535
+      ) {
+        nextErrors.priority =
+          "Enter priority as a whole number between 0 and 65535.";
+      }
+    }
+    let weightNumber: number | null = null;
+    if (weight.trim() !== "") {
+      weightNumber = Number(weight);
+      if (
+        !Number.isInteger(weightNumber) ||
+        weightNumber < 0 ||
+        weightNumber > 65535
+      ) {
+        nextErrors.weight =
+          "Enter weight as a whole number between 0 and 65535.";
+      }
+    }
+    let portNumber: number | null = null;
+    if (port.trim() !== "") {
+      portNumber = Number(port);
+      if (
+        !Number.isInteger(portNumber) ||
+        portNumber < 0 ||
+        portNumber > 65535
+      ) {
+        nextErrors.port = "Enter port as a whole number between 0 and 65535.";
+      }
+    }
+    if (Object.keys(nextErrors).length) {
+      setFieldErrors(nextErrors);
+      setFormError(Object.values(nextErrors).join(" "));
+      focusFirstField(nextErrors, DNS_FIELD_IDS);
       return;
     }
+
     const payload: DomainDnsRecordCreate = {
       type: recordType,
-      host: host.trim() || "@",
+      host: trimmedHost,
       value: trimmedValue,
-      ttl: Number(ttl) || 14400,
+      ttl: ttlNumber,
     };
-    if (priority.trim() !== "") {
-      const n = Number(priority);
-      if (!Number.isFinite(n)) {
-        setFormError("Priority must be a number.");
-        return;
-      }
-      payload.priority = n;
-    }
-    if (weight.trim() !== "") {
-      const n = Number(weight);
-      if (!Number.isFinite(n)) {
-        setFormError("Weight must be a number.");
-        return;
-      }
-      payload.weight = n;
-    }
-    if (port.trim() !== "") {
-      const n = Number(port);
-      if (!Number.isFinite(n)) {
-        setFormError("Port must be a number.");
-        return;
-      }
-      payload.port = n;
-    }
+    if (priorityNumber !== null) payload.priority = priorityNumber;
+    if (weightNumber !== null) payload.weight = weightNumber;
+    if (portNumber !== null) payload.port = portNumber;
+
     setBusy(true);
     try {
       await domainApi.addDnsRecord(domain.id, payload);
@@ -210,9 +288,17 @@ function DnsPanel({
       setPriority("");
       setWeight("");
       setPort("");
+      setFieldErrors({});
+      setFormError("");
       await load();
     } catch (err) {
-      setFormError(apiError(err, "Could not add this DNS record."));
+      const parsed = parseApiError(err, "Could not add this DNS record.");
+      setFormError(parsed.message);
+      const nextFieldErrors = Object.keys(parsed.fieldErrors).length
+        ? parsed.fieldErrors
+        : inferDnsFieldErrors(parsed.message);
+      setFieldErrors(nextFieldErrors);
+      focusFirstField(nextFieldErrors, DNS_FIELD_IDS);
     } finally {
       setBusy(false);
     }
@@ -237,48 +323,32 @@ function DnsPanel({
   const zoneId = state?.zone_id ?? domain.dns_zone_id;
   const records = state?.records ?? [];
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {error && <InlineError message={error} />}
+  const fieldClass = (key: string) =>
+    `input${fieldErrors[key] ? " input-error" : ""}`;
+  const fieldAria = (key: string) => ({
+    "aria-invalid": fieldErrors[key] ? (true as const) : undefined,
+    "aria-describedby": fieldErrors[key] ? `dns-${key}-error` : undefined,
+  });
 
-      <Panel>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: 14,
-            flexWrap: "wrap",
-          }}
-        >
+  return (
+    <div className="dom-stack">
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+
+      <section className="dom-panel">
+        <div className="dom-panel__head">
           <div>
-            <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700 }}>
-              DNS zone
-            </h3>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+            <h3 className="dom-panel__title">DNS zone</h3>
+            <p className="dom-panel__desc">
               {activated
                 ? "Your DNS zone is active at the registrar. Records you add here are pushed live."
                 : "Activate a DNS zone to manage records through Koraa. Adding your first record activates it automatically."}
             </p>
           </div>
           {activated ? (
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "3px 10px",
-                borderRadius: 999,
-                fontSize: 12,
-                fontWeight: 600,
-                color: "#16a34a",
-                background: "rgba(34,197,94,0.12)",
-                whiteSpace: "nowrap",
-              }}
-            >
+            <ToneBadge tone="success">
               <HugeiconsIcon icon={CheckmarkCircle02Icon} size={14} />
               Active
-            </span>
+            </ToneBadge>
           ) : (
             <button
               type="button"
@@ -294,31 +364,35 @@ function DnsPanel({
           )}
         </div>
         {zoneId && (
-          <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-            Zone ID: <code style={{ color: "var(--text-secondary)" }}>{zoneId}</code>
+          <div className="dom-zone-meta">
+            Zone ID: <code className="dom-code">{zoneId}</code>
           </div>
         )}
-      </Panel>
+      </section>
 
-      <Panel>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Add a record</h3>
-        <form onSubmit={addRecord} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-              gap: 12,
-            }}
-          >
-            <div>
+      <section className="dom-panel">
+        <div>
+          <h3 className="dom-panel__title">Add a record</h3>
+          <p className="dom-panel__desc">
+            New records are sent to the registrar and go live once the zone is
+            active.
+          </p>
+        </div>
+        <form onSubmit={addRecord} className="dom-form" noValidate>
+          <div className="dom-form-grid dom-form-grid--compact">
+            <div className="dom-field">
               <label className="input-label" htmlFor="dns-type">
                 Type
               </label>
               <select
                 id="dns-type"
-                className="input"
+                className={fieldClass("type")}
                 value={recordType}
-                onChange={(e) => setRecordType(e.target.value)}
+                onChange={(e) => {
+                  setRecordType(e.target.value);
+                  clearFieldError("type");
+                }}
+                {...fieldAria("type")}
               >
                 {["A", "AAAA", "CNAME", "NS", "MX", "TXT", "SRV"].map((t) => (
                   <option key={t} value={t}>
@@ -326,108 +400,141 @@ function DnsPanel({
                   </option>
                 ))}
               </select>
+              <FieldError id="dns-type-error" message={fieldErrors.type} />
             </div>
-            <div>
+            <div className="dom-field">
               <label className="input-label" htmlFor="dns-host">
                 Host / name
               </label>
               <input
                 id="dns-host"
-                className="input"
+                className={fieldClass("host")}
                 value={host}
-                onChange={(e) => setHost(e.target.value)}
+                onChange={(e) => {
+                  setHost(e.target.value);
+                  clearFieldError("host");
+                }}
                 placeholder="@, www, _dmarc"
                 autoComplete="off"
                 spellCheck={false}
+                {...fieldAria("host")}
               />
+              <FieldError id="dns-host-error" message={fieldErrors.host} />
             </div>
-            <div>
+            <div className="dom-field">
               <label className="input-label" htmlFor="dns-ttl">
                 TTL (seconds)
               </label>
               <input
                 id="dns-ttl"
-                className="input"
+                className={fieldClass("ttl")}
                 value={ttl}
-                onChange={(e) => setTtl(e.target.value)}
+                onChange={(e) => {
+                  setTtl(e.target.value);
+                  clearFieldError("ttl");
+                }}
                 inputMode="numeric"
                 placeholder="14400"
+                {...fieldAria("ttl")}
               />
+              <FieldError id="dns-ttl-error" message={fieldErrors.ttl} />
             </div>
             {(recordType === "MX" || recordType === "SRV") && (
-              <div>
+              <div className="dom-field">
                 <label className="input-label" htmlFor="dns-priority">
                   Priority
                 </label>
                 <input
                   id="dns-priority"
-                  className="input"
+                  className={fieldClass("priority")}
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value)}
+                  onChange={(e) => {
+                    setPriority(e.target.value);
+                    clearFieldError("priority");
+                  }}
                   inputMode="numeric"
                   placeholder="10"
+                  {...fieldAria("priority")}
+                />
+                <FieldError
+                  id="dns-priority-error"
+                  message={fieldErrors.priority}
                 />
               </div>
             )}
             {recordType === "SRV" && (
               <>
-                <div>
+                <div className="dom-field">
                   <label className="input-label" htmlFor="dns-weight">
                     Weight
                   </label>
                   <input
                     id="dns-weight"
-                    className="input"
+                    className={fieldClass("weight")}
                     value={weight}
-                    onChange={(e) => setWeight(e.target.value)}
+                    onChange={(e) => {
+                      setWeight(e.target.value);
+                      clearFieldError("weight");
+                    }}
                     inputMode="numeric"
                     placeholder="5"
+                    {...fieldAria("weight")}
+                  />
+                  <FieldError
+                    id="dns-weight-error"
+                    message={fieldErrors.weight}
                   />
                 </div>
-                <div>
+                <div className="dom-field">
                   <label className="input-label" htmlFor="dns-port">
                     Port
                   </label>
                   <input
                     id="dns-port"
-                    className="input"
+                    className={fieldClass("port")}
                     value={port}
-                    onChange={(e) => setPort(e.target.value)}
+                    onChange={(e) => {
+                      setPort(e.target.value);
+                      clearFieldError("port");
+                    }}
                     inputMode="numeric"
                     placeholder="443"
+                    {...fieldAria("port")}
                   />
+                  <FieldError id="dns-port-error" message={fieldErrors.port} />
                 </div>
               </>
             )}
+            <div className="dom-field dom-span-full">
+              <label className="input-label" htmlFor="dns-value">
+                Value / target
+              </label>
+              <input
+                id="dns-value"
+                className={fieldClass("value")}
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  clearFieldError("value");
+                }}
+                placeholder={
+                  recordType === "A"
+                    ? "203.0.113.10"
+                    : recordType === "CNAME"
+                    ? "target.example.com"
+                    : recordType === "TXT"
+                    ? "v=spf1 include:_spf.example.com ~all"
+                    : "Value"
+                }
+                autoComplete="off"
+                spellCheck={false}
+                {...fieldAria("value")}
+              />
+              <FieldError id="dns-value-error" message={fieldErrors.value} />
+            </div>
           </div>
-          <div>
-            <label className="input-label" htmlFor="dns-value">
-              Value / target
-            </label>
-            <input
-              id="dns-value"
-              className="input"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={
-                recordType === "A"
-                  ? "203.0.113.10"
-                  : recordType === "CNAME"
-                  ? "target.example.com"
-                  : recordType === "TXT"
-                  ? "v=spf1 include:_spf.example.com ~all"
-                  : "Value"
-              }
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-          {formError && (
-            <p role="alert" style={{ margin: 0, color: "var(--danger-text)", fontSize: 14 }}>
-              {formError}
-            </p>
-          )}
-          <div>
+          {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
+          <div className="dom-form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy ? (
                 <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
@@ -438,21 +545,16 @@ function DnsPanel({
             </button>
           </div>
         </form>
-      </Panel>
+      </section>
 
-      <Panel>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-            Records ({records.length})
-          </h3>
+      <section className="dom-panel">
+        <div className="dom-panel__head">
+          <div>
+            <h3 className="dom-panel__title">Records ({records.length})</h3>
+            <p className="dom-panel__desc">
+              DNS records managed through Koraa for this domain.
+            </p>
+          </div>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -469,78 +571,55 @@ function DnsPanel({
         </div>
 
         {loading ? (
-          <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: "var(--text-muted)" }}>
-            <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
-            Loading records…
-          </div>
+          <LoadingRow>Loading records…</LoadingRow>
         ) : records.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)" }}>
-            No DNS records have been added through Koraa yet.
-          </p>
+          <EmptyState
+            compact
+            description="No DNS records have been added through Koraa yet."
+          />
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {records.map((record) => (
-              <div
-                key={record.id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 12,
-                  flexWrap: "wrap",
-                  padding: "12px 14px",
-                  borderRadius: 10,
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-850)",
-                }}
-              >
-                <div style={{ minWidth: 0, flex: "1 1 260px" }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <span className="badge badge-neutral">{record.type}</span>
-                    <span style={{ fontWeight: 600, fontSize: 14, overflowWrap: "anywhere" }}>
-                      {record.host}
-                    </span>
-                    <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                      TTL {record.ttl}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      marginTop: 4,
-                      fontSize: 13,
-                      color: "var(--text-secondary)",
-                      overflowWrap: "anywhere",
-                    }}
-                  >
-                    {record.value}
-                  </div>
-                  {(record.priority != null ||
-                    record.weight != null ||
-                    record.port != null) && (
-                    <div style={{ marginTop: 2, fontSize: 12, color: "var(--text-muted)" }}>
-                      {record.priority != null ? `Priority ${record.priority} ` : ""}
-                      {record.weight != null ? `· Weight ${record.weight} ` : ""}
-                      {record.port != null ? `· Port ${record.port}` : ""}
+          <div className="dom-dns-list">
+            {records.map((record) => {
+              const params = [
+                record.priority != null ? `Priority ${record.priority}` : "",
+                record.weight != null ? `Weight ${record.weight}` : "",
+                record.port != null ? `Port ${record.port}` : "",
+              ].filter(Boolean);
+              return (
+                <div key={record.id} className="dom-dns-record">
+                  <div className="dom-dns-record__main">
+                    <div className="dom-dns-record__head">
+                      <ToneBadge tone="neutral">{record.type}</ToneBadge>
+                      <span className="dom-dns-record__host">{record.host}</span>
+                      <span className="dom-dns-record__ttl">
+                        TTL {record.ttl}
+                      </span>
                     </div>
-                  )}
+                    <div className="dom-dns-record__value">{record.value}</div>
+                    {params.length > 0 && (
+                      <div className="dom-dns-record__params">
+                        {params.join(" · ")}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      deleteRecord(record.id, `${record.type} ${record.host}`)
+                    }
+                    disabled={busy}
+                    aria-label={`Delete ${record.type} record for ${record.host}`}
+                  >
+                    <HugeiconsIcon icon={Delete02Icon} size={14} />
+                    Delete
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() =>
-                    deleteRecord(record.id, `${record.type} ${record.host}`)
-                  }
-                  disabled={busy}
-                  aria-label={`Delete ${record.type} record for ${record.host}`}
-                >
-                  <HugeiconsIcon icon={Delete02Icon} size={14} />
-                  Delete
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
-      </Panel>
+      </section>
     </div>
   );
 }
@@ -551,6 +630,7 @@ function DnssecPanel({ domainId }: { domainId: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [keyTag, setKeyTag] = useState("");
   const [algorithm, setAlgorithm] = useState("13");
   const [digestType, setDigestType] = useState("2");
@@ -573,6 +653,14 @@ function DnssecPanel({ domainId }: { domainId: string }) {
     void load();
   }, [load]);
 
+  const clearFieldError = (key: string) => {
+    if (!fieldErrors[key]) return;
+    const next = { ...fieldErrors };
+    delete next[key];
+    setFieldErrors(next);
+    if (!Object.keys(next).length) setFormError("");
+  };
+
   const action = async (name: "generate" | "apply", label: string) => {
     setBusy(name);
     setError("");
@@ -581,7 +669,9 @@ function DnssecPanel({ domainId }: { domainId: string }) {
       toast.success(`DNSSEC ${label} requested.`);
       await load();
     } catch (err) {
-      setError(apiError(err, `Could not ${label} DNSSEC.`));
+      setError(
+        parseApiError(err, `Could not ${label} DNSSEC.`).message
+      );
     } finally {
       setBusy(null);
     }
@@ -590,34 +680,64 @@ function DnssecPanel({ domainId }: { domainId: string }) {
   const addDs = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
+    setFieldErrors({});
+    const nextErrors: Record<string, string> = {};
     const tag = Number(keyTag);
-    if (!Number.isInteger(tag) || tag < 1 || tag > 65535) {
-      setFormError("Key tag must be a whole number between 1 and 65535.");
-      return;
+    if (
+      !keyTag.trim() ||
+      !Number.isInteger(tag) ||
+      tag < 1 ||
+      tag > 65535
+    ) {
+      nextErrors.key_tag =
+        "Enter a key tag as a whole number between 1 and 65535.";
+    }
+    const algorithmNumber = Number(algorithm);
+    if (![2, 3, 7, 8, 13, 14, 15, 16].includes(algorithmNumber)) {
+      nextErrors.algorithm = "Choose a valid DNSSEC algorithm.";
+    }
+    const digestTypeNumber = Number(digestType);
+    if (![2, 4].includes(digestTypeNumber)) {
+      nextErrors.digest_type =
+        "Choose digest type 2 (SHA-256) or 4 (SHA-384).";
     }
     const cleanDigest = digest.replace(/\s+/g, "").toUpperCase();
-    const expected = digestType === "2" ? 64 : 96;
-    if (!/^[0-9A-F]+$/.test(cleanDigest) || cleanDigest.length !== expected) {
-      setFormError(
-        `Digest must be ${expected} hexadecimal characters for this digest type.`
-      );
+    const expected = digestTypeNumber === 4 ? 96 : 64;
+    if (!cleanDigest) {
+      nextErrors.digest = "Enter the DS digest from your DNS provider.";
+    } else if (!/^[0-9A-F]+$/.test(cleanDigest) || cleanDigest.length !== expected) {
+      nextErrors.digest = `Digest must be ${expected} hexadecimal characters for this digest type.`;
+    }
+    if (Object.keys(nextErrors).length) {
+      setFieldErrors(nextErrors);
+      setFormError(Object.values(nextErrors).join(" "));
+      focusFirstField(nextErrors, DS_FIELD_IDS);
       return;
     }
+
     setBusy("add");
     try {
       await domainApi.dnssecAction(domainId, {
         action: "add",
         key_tag: tag,
-        algorithm: Number(algorithm),
-        digest_type: Number(digestType),
+        algorithm: algorithmNumber,
+        digest_type: digestTypeNumber,
         digest: cleanDigest,
       });
       toast.success("DS record added.");
       setKeyTag("");
       setDigest("");
+      setFieldErrors({});
+      setFormError("");
       await load();
     } catch (err) {
-      setFormError(apiError(err, "Could not add this DS record."));
+      const parsed = parseApiError(err, "Could not add this DS record.");
+      setFormError(parsed.message);
+      const nextFieldErrors = Object.keys(parsed.fieldErrors).length
+        ? parsed.fieldErrors
+        : inferDsFieldErrors(parsed.message);
+      setFieldErrors(nextFieldErrors);
+      focusFirstField(nextFieldErrors, DS_FIELD_IDS);
     } finally {
       setBusy(null);
     }
@@ -653,26 +773,24 @@ function DnssecPanel({ domainId }: { domainId: string }) {
     ["string", "number", "boolean"].includes(typeof v)
   );
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {error && <InlineError message={error} />}
+  const fieldClass = (key: string) =>
+    `input${fieldErrors[key] ? " input-error" : ""}`;
+  const fieldAria = (key: string) => ({
+    "aria-invalid": fieldErrors[key] ? (true as const) : undefined,
+    "aria-describedby": fieldErrors[key] ? `ds-${key}-error` : undefined,
+  });
 
-      <Panel>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: 14,
-            flexWrap: "wrap",
-          }}
-        >
+  return (
+    <div className="dom-stack">
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+
+      <section className="dom-panel">
+        <div className="dom-panel__head">
           <div>
-            <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700 }}>
-              DNSSEC
-            </h3>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-              Generate keys or publish DS records for your domain.
+            <h3 className="dom-panel__title">DNSSEC</h3>
+            <p className="dom-panel__desc">
+              Generate keys or publish DS records for your domain. Status is
+              reported by the registry.
             </p>
           </div>
           <button
@@ -691,71 +809,53 @@ function DnssecPanel({ domainId }: { domainId: string }) {
         </div>
 
         {loading ? (
-          <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: "var(--text-muted)" }}>
-            <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
-            Loading DNSSEC status…
-          </div>
+          <LoadingRow>Loading DNSSEC status…</LoadingRow>
         ) : (
-          <>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div className="dom-panel__body">
+            <div className="dom-badge-row">
               {listing.nameserver_mode != null && (
-                <span className="badge badge-neutral">
+                <ToneBadge tone="neutral">
                   Nameservers: {String(listing.nameserver_mode)}
-                </span>
+                </ToneBadge>
               )}
               {listing.generation_state != null && (
-                <span className="badge badge-neutral">
+                <ToneBadge tone="neutral">
                   State: {String(listing.generation_state)}
-                </span>
+                </ToneBadge>
               )}
               {listing.has_unapplied_records === true && (
-                <span className="badge badge-warning">Unapplied records</span>
+                <ToneBadge tone="warning">Unapplied records</ToneBadge>
               )}
               {status.enabled === true && (
-                <span className="badge badge-success">DNSSEC enabled</span>
+                <ToneBadge tone="success">DNSSEC enabled</ToneBadge>
               )}
               {status.enabled === false && (
-                <span className="badge badge-neutral">DNSSEC disabled</span>
+                <ToneBadge tone="neutral">DNSSEC disabled</ToneBadge>
               )}
             </div>
 
             {typeof status.error === "string" && (
-              <p style={{ margin: 0, fontSize: 13, color: "var(--text-muted)" }}>
+              <p className="dom-section-desc" style={{ margin: 0 }}>
                 Status unavailable: {status.error}
               </p>
             )}
 
             {statusEntries.length > 0 && (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                  gap: 8,
-                  fontSize: 13,
-                }}
-              >
-                {statusEntries.map(([key, value]) => (
-                  <div
-                    key={key}
-                    style={{
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      background: "var(--surface-850)",
-                      border: "1px solid var(--border)",
-                    }}
-                  >
-                    <div style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              <div className="dom-status-grid">
+                {statusEntries.map(([key, val]) => (
+                  <div key={key} className="dom-status-item">
+                    <div className="dom-status-item__label">
                       {key.replace(/_/g, " ")}
                     </div>
-                    <div style={{ fontWeight: 600, marginTop: 2, overflowWrap: "anywhere" }}>
-                      {String(value)}
+                    <div className="dom-status-item__value">
+                      {String(val)}
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div className="dom-actions">
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -779,62 +879,65 @@ function DnssecPanel({ domainId }: { domainId: string }) {
                 Apply DNSSEC
               </button>
             </div>
-          </>
+          </div>
         )}
-      </Panel>
+      </section>
 
-      <Panel>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-          DS records ({records.length})
-        </h3>
+      <section className="dom-panel">
+        <h3 className="dom-panel__title">DS records ({records.length})</h3>
         {loading ? (
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)" }}>Loading…</p>
+          <LoadingRow>Loading DS records…</LoadingRow>
         ) : records.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)" }}>
-            No DS records are published for this domain.
-          </p>
+          <EmptyState
+            compact
+            description="No DS records are published for this domain."
+          />
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="dom-ds-list">
             {records.map((record, index) => (
               <div
                 key={String(record.ds_id ?? record.id ?? index)}
-                style={{
-                  padding: "12px 14px",
-                  borderRadius: 10,
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-850)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  flexWrap: "wrap",
-                  alignItems: "flex-start",
-                }}
+                className="dom-ds-card"
               >
-                <div style={{ minWidth: 0, flex: "1 1 260px", fontSize: 13, lineHeight: 1.6 }}>
+                <div className="dom-ds-grid">
                   {record.key_tag != null && (
                     <div>
-                      <strong>Key tag:</strong> {String(record.key_tag)}
+                      <div className="dom-ds-item__label">Key tag</div>
+                      <div className="dom-ds-item__value">
+                        {String(record.key_tag)}
+                      </div>
                     </div>
                   )}
                   {record.algorithm != null && (
                     <div>
-                      <strong>Algorithm:</strong> {String(record.algorithm)}
+                      <div className="dom-ds-item__label">Algorithm</div>
+                      <div className="dom-ds-item__value">
+                        {String(record.algorithm)}
+                      </div>
                     </div>
                   )}
                   {record.digest_type != null && (
                     <div>
-                      <strong>Digest type:</strong> {String(record.digest_type)}
-                    </div>
-                  )}
-                  {record.digest != null && (
-                    <div style={{ overflowWrap: "anywhere" }}>
-                      <strong>Digest:</strong>{" "}
-                      <code style={{ fontSize: 12 }}>{String(record.digest)}</code>
+                      <div className="dom-ds-item__label">Digest type</div>
+                      <div className="dom-ds-item__value">
+                        {String(record.digest_type)}
+                      </div>
                     </div>
                   )}
                   {record.status != null && (
                     <div>
-                      <strong>Status:</strong> {String(record.status)}
+                      <div className="dom-ds-item__label">Status</div>
+                      <div className="dom-ds-item__value">
+                        {String(record.status)}
+                      </div>
+                    </div>
+                  )}
+                  {record.digest != null && (
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <div className="dom-ds-item__label">Digest</div>
+                      <div className="dom-ds-item__value dom-ds-item__value--code">
+                        {String(record.digest)}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -855,45 +958,49 @@ function DnssecPanel({ domainId }: { domainId: string }) {
             ))}
           </div>
         )}
-      </Panel>
+      </section>
 
-      <Panel>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Add a DS record</h3>
-        <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-          Use this when your DNS is hosted externally and you have a DS record from
-          your DNS provider.
-        </p>
-        <form onSubmit={addDs} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-              gap: 12,
-            }}
-          >
-            <div>
+      <section className="dom-panel">
+        <div>
+          <h3 className="dom-panel__title">Add a DS record</h3>
+          <p className="dom-panel__desc">
+            Use this when your DNS is hosted externally and you have a DS record
+            from your DNS provider.
+          </p>
+        </div>
+        <form onSubmit={addDs} className="dom-form" noValidate>
+          <div className="dom-form-grid dom-form-grid--compact">
+            <div className="dom-field">
               <label className="input-label" htmlFor="ds-key-tag">
                 Key tag *
               </label>
               <input
                 id="ds-key-tag"
-                className="input"
+                className={fieldClass("key_tag")}
                 value={keyTag}
-                onChange={(e) => setKeyTag(e.target.value)}
+                onChange={(e) => {
+                  setKeyTag(e.target.value);
+                  clearFieldError("key_tag");
+                }}
                 inputMode="numeric"
                 placeholder="12345"
-                required
+                {...fieldAria("key_tag")}
               />
+              <FieldError id="ds-key_tag-error" message={fieldErrors.key_tag} />
             </div>
-            <div>
+            <div className="dom-field">
               <label className="input-label" htmlFor="ds-algorithm">
                 Algorithm *
               </label>
               <select
                 id="ds-algorithm"
-                className="input"
+                className={fieldClass("algorithm")}
                 value={algorithm}
-                onChange={(e) => setAlgorithm(e.target.value)}
+                onChange={(e) => {
+                  setAlgorithm(e.target.value);
+                  clearFieldError("algorithm");
+                }}
+                {...fieldAria("algorithm")}
               >
                 {[2, 3, 7, 8, 13, 14, 15, 16].map((n) => (
                   <option key={n} value={n}>
@@ -901,47 +1008,56 @@ function DnssecPanel({ domainId }: { domainId: string }) {
                   </option>
                 ))}
               </select>
+              <FieldError id="ds-algorithm-error" message={fieldErrors.algorithm} />
             </div>
-            <div>
+            <div className="dom-field">
               <label className="input-label" htmlFor="ds-digest-type">
                 Digest type *
               </label>
               <select
                 id="ds-digest-type"
-                className="input"
+                className={fieldClass("digest_type")}
                 value={digestType}
-                onChange={(e) => setDigestType(e.target.value)}
+                onChange={(e) => {
+                  setDigestType(e.target.value);
+                  clearFieldError("digest_type");
+                }}
+                {...fieldAria("digest_type")}
               >
                 <option value="2">2 — SHA-256</option>
                 <option value="4">4 — SHA-384</option>
               </select>
+              <FieldError
+                id="ds-digest_type-error"
+                message={fieldErrors.digest_type}
+              />
             </div>
           </div>
-          <div>
+          <div className="dom-field">
             <label className="input-label" htmlFor="ds-digest">
               Digest *
             </label>
             <textarea
               id="ds-digest"
-              className="input"
+              className={fieldClass("digest")}
               rows={3}
               value={digest}
-              onChange={(e) => setDigest(e.target.value)}
+              onChange={(e) => {
+                setDigest(e.target.value);
+                clearFieldError("digest");
+              }}
               placeholder={
                 digestType === "2"
                   ? "64 hexadecimal characters"
                   : "96 hexadecimal characters"
               }
               spellCheck={false}
-              required
+              {...fieldAria("digest")}
             />
+            <FieldError id="ds-digest-error" message={fieldErrors.digest} />
           </div>
-          {formError && (
-            <p role="alert" style={{ margin: 0, color: "var(--danger-text)", fontSize: 14 }}>
-              {formError}
-            </p>
-          )}
-          <div>
+          {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
+          <div className="dom-form-actions">
             <button type="submit" className="btn btn-primary" disabled={!!busy}>
               {busy === "add" ? (
                 <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
@@ -952,7 +1068,7 @@ function DnssecPanel({ domainId }: { domainId: string }) {
             </button>
           </div>
         </form>
-      </Panel>
+      </section>
     </div>
   );
 }
@@ -980,17 +1096,14 @@ function ActivityPanel({ domainId }: { domainId: string }) {
   }, [load]);
 
   return (
-    <Panel>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Activity</h3>
+    <section className="dom-panel">
+      <div className="dom-panel__head">
+        <div>
+          <h3 className="dom-panel__title">Activity</h3>
+          <p className="dom-panel__desc">
+            Recent changes and registrar actions recorded for this domain.
+          </p>
+        </div>
         <button
           type="button"
           className="btn btn-ghost btn-sm"
@@ -1005,51 +1118,40 @@ function ActivityPanel({ domainId }: { domainId: string }) {
           Refresh
         </button>
       </div>
-      {error && <InlineError message={error} />}
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
       {loading ? (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: "var(--text-muted)" }}>
-          <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
-          Loading activity…
-        </div>
+        <LoadingRow>Loading activity…</LoadingRow>
       ) : items.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)" }}>
-          No activity recorded for this domain yet.
-        </p>
+        <EmptyState
+          compact
+          description="No activity recorded for this domain yet."
+        />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="dom-activity-list">
           {items.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                display: "flex",
-                gap: 12,
-                alignItems: "flex-start",
-                padding: "12px 14px",
-                borderRadius: 10,
-                border: "1px solid var(--border)",
-                background: "var(--surface-850)",
-              }}
-            >
+            <div key={item.id} className="dom-activity-item">
               <HugeiconsIcon
                 icon={item.success ? CheckmarkCircle02Icon : AlertCircleIcon}
                 size={17}
-                style={{
-                  flexShrink: 0,
-                  marginTop: 2,
-                  color: item.success ? "var(--success-text)" : "var(--danger-text)",
-                }}
+                className={`dom-activity-item__icon ${
+                  item.success
+                    ? "dom-activity-item__icon--success"
+                    : "dom-activity-item__icon--danger"
+                }`}
               />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 14, lineHeight: 1.5 }}>{item.message}</div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>
-                  {item.action} · {fmtDateTime(item.created_at)}
+              <div className="dom-activity-item__body">
+                <div className="dom-activity-item__message">{item.message}</div>
+                <div className="dom-activity-item__meta">
+                  <span>{item.action}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{fmtDateTime(item.created_at)}</span>
                 </div>
               </div>
             </div>
           ))}
         </div>
       )}
-    </Panel>
+    </section>
   );
 }
 
@@ -1076,22 +1178,27 @@ export default function DomainDetail({
 }) {
   const [current, setCurrent] = useState<RegisteredDomain>(domain);
   const [tab, setTab] = useState<DetailTab>("overview");
+  const [dnsTab, setDnsTab] = useState<DnsTab>("nameservers");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const [nsText, setNsText] = useState("");
   const [nsError, setNsError] = useState("");
+  const [nsFieldError, setNsFieldError] = useState("");
 
   const [renewYears, setRenewYears] = useState(1);
   const [renewOrder, setRenewOrder] = useState<DomainOrder | null>(null);
   const [renewError, setRenewError] = useState("");
+  const [renewFieldErrors, setRenewFieldErrors] = useState<Record<string, string>>({});
 
   const [assignContactId, setAssignContactId] = useState("");
   const [editingContact, setEditingContact] = useState(false);
   const [contactError, setContactError] = useState("");
+  const [assignFieldError, setAssignFieldError] = useState("");
 
   const [storeId, setStoreId] = useState(stores[0]?.id || "");
   const [storeError, setStoreError] = useState("");
+  const [storeFieldError, setStoreFieldError] = useState("");
 
   useEffect(() => {
     setCurrent(domain);
@@ -1100,11 +1207,18 @@ export default function DomainDetail({
   useEffect(() => {
     setCurrent(domain);
     setTab("overview");
+    setDnsTab("nameservers");
     setError("");
+    setNsError("");
+    setNsFieldError("");
     setRenewOrder(null);
+    setRenewError("");
+    setRenewFieldErrors({});
     setEditingContact(false);
     setContactError("");
+    setAssignFieldError("");
     setStoreError("");
+    setStoreFieldError("");
     // Reset per-domain UI when the selected domain changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [domain.id]);
@@ -1162,7 +1276,10 @@ export default function DomainDetail({
       const updated = await fn();
       await applyDomain(updated, successMessage, refreshContacts);
     } catch (err) {
-      const message = apiError(err, "The registrar request failed. Please try again.");
+      const message = apiError(
+        err,
+        "The registrar request failed. Please try again."
+      );
       setError(message);
       toast.error(message);
     } finally {
@@ -1190,9 +1307,14 @@ export default function DomainDetail({
   const saveNameservers = async (e: React.FormEvent) => {
     e.preventDefault();
     setNsError("");
+    setNsFieldError("");
     const list = parseNameservers(nsText);
     if (list.length < 2) {
-      setNsError("Enter at least two nameservers.");
+      const message =
+        "Enter at least two nameservers, such as ns1.example.com and ns2.example.com.";
+      setNsError(message);
+      setNsFieldError(message);
+      focusById("nameserver-list");
       return;
     }
     setBusy("nameservers");
@@ -1202,7 +1324,10 @@ export default function DomainDetail({
       await Promise.resolve(onChanged());
       toast.success("Nameservers updated.");
     } catch (err) {
-      setNsError(apiError(err, "Could not update nameservers."));
+      const parsed = parseApiError(err, "Could not update nameservers.");
+      setNsError(parsed.message);
+      setNsFieldError(parsed.fieldErrors.nameservers || parsed.message);
+      focusById("nameserver-list");
     } finally {
       setBusy(null);
     }
@@ -1211,13 +1336,28 @@ export default function DomainDetail({
   const createRenewal = async (e: React.FormEvent) => {
     e.preventDefault();
     setRenewError("");
+    setRenewFieldErrors({});
+    if (!Number.isInteger(renewYears) || renewYears < 1 || renewYears > 10) {
+      const message = "Choose a renewal term between 1 and 10 years.";
+      setRenewError(message);
+      setRenewFieldErrors({ years: message });
+      focusById("renew-years");
+      return;
+    }
     setBusy("renew");
     try {
       const { data } = await domainApi.renew(current.id, { years: renewYears });
       setRenewOrder(data);
       await Promise.resolve(onChanged());
     } catch (err) {
-      setRenewError(apiError(err, "Could not create the renewal order."));
+      const parsed = parseApiError(err, "Could not create the renewal order.");
+      setRenewError(parsed.message);
+      const nextErrors = { ...parsed.fieldErrors };
+      if (!Object.keys(parsed.fieldErrors).length && /year|term/i.test(parsed.message)) {
+        nextErrors.years = parsed.message;
+      }
+      setRenewFieldErrors(nextErrors);
+      if (nextErrors.years) focusById("renew-years");
     } finally {
       setBusy(null);
     }
@@ -1231,8 +1371,12 @@ export default function DomainDetail({
   const assignContact = async (e: React.FormEvent) => {
     e.preventDefault();
     setContactError("");
+    setAssignFieldError("");
     if (!assignContactId) {
-      setContactError("Choose a contact first.");
+      const message = "Choose a registrant contact from the list.";
+      setContactError(message);
+      setAssignFieldError(message);
+      focusById("assign-contact");
       return;
     }
     setBusy("assign-contact");
@@ -1244,7 +1388,16 @@ export default function DomainDetail({
       await Promise.resolve(onChanged());
       toast.success("Registrant contact updated.");
     } catch (err) {
-      setContactError(apiError(err, "Could not update the registrant contact."));
+      const parsed = parseApiError(
+        err,
+        "Could not update the registrant contact."
+      );
+      setContactError(parsed.message);
+      const inline =
+        parsed.fieldErrors.contact_id ||
+        (/contact/i.test(parsed.message) ? parsed.message : "");
+      setAssignFieldError(inline);
+      if (inline) focusById("assign-contact");
     } finally {
       setBusy(null);
     }
@@ -1252,7 +1405,23 @@ export default function DomainDetail({
 
   const updateContactFields = async (payload: DomainContactPayload) => {
     setContactError("");
-    const { is_default: _isDefault, ...fields } = payload;
+    setAssignFieldError("");
+    const fields = {
+      name: payload.name,
+      company: payload.company,
+      email: payload.email,
+      address_1: payload.address_1,
+      address_2: payload.address_2,
+      address_3: payload.address_3,
+      city: payload.city,
+      state: payload.state,
+      ccode: payload.ccode,
+      zipcode: payload.zipcode,
+      phone_cc: payload.phone_cc,
+      phone: payload.phone,
+      fax_cc: payload.fax_cc,
+      fax: payload.fax,
+    };
     const { data } = await domainApi.updateDomainContact(current.id, fields);
     setCurrent(data);
     setEditingContact(false);
@@ -1264,8 +1433,12 @@ export default function DomainDetail({
   const connectStore = async (e: React.FormEvent) => {
     e.preventDefault();
     setStoreError("");
+    setStoreFieldError("");
     if (!storeId) {
-      setStoreError("Choose a store first.");
+      const message = "Choose a store to connect this domain to.";
+      setStoreError(message);
+      setStoreFieldError(message);
+      focusById("connect-store-select");
       return;
     }
     setBusy("connect-store");
@@ -1280,7 +1453,16 @@ export default function DomainDetail({
       await Promise.resolve(onChanged());
       toast.success(data.detail || "Domain connected to store.");
     } catch (err) {
-      setStoreError(apiError(err, "Could not connect this domain to the store."));
+      const parsed = parseApiError(
+        err,
+        "Could not connect this domain to the store."
+      );
+      setStoreError(parsed.message);
+      const inline =
+        parsed.fieldErrors.store_id ||
+        (/store/i.test(parsed.message) ? parsed.message : "");
+      setStoreFieldError(inline);
+      if (inline) focusById("connect-store-select");
     } finally {
       setBusy(null);
     }
@@ -1289,56 +1471,46 @@ export default function DomainDetail({
   const statusMeta = domainStatusMeta(current.status);
   const isSuspended = current.status === "suspended";
 
+  const detailInfo = [
+    { label: "Extension", value: `.${current.tld}` },
+    { label: "Status", value: statusMeta.label },
+    { label: "Registered", value: fmtDate(current.registered_at) },
+    { label: "Expiry", value: fmtDate(current.expires_at) },
+    {
+      label: "Auto-renew",
+      value: current.auto_renew ? "Enabled" : "Disabled",
+    },
+    {
+      label: "Transfer lock",
+      value: current.theft_protection ? "Enabled" : "Disabled",
+    },
+    {
+      label: "WHOIS privacy",
+      value: current.whois_privacy ? "Enabled" : "Disabled",
+    },
+    {
+      label: "Connected store",
+      value: current.store_name || "Not connected",
+    },
+  ];
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          gap: 14,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
+    <div className="dom-stack">
+      <div className="dom-detail-head">
+        <div className="dom-detail-head__main">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm dom-back-btn"
             onClick={onBack}
-            style={{ marginBottom: 8, paddingLeft: 0 }}
           >
             <HugeiconsIcon icon={ArrowLeft02Icon} size={15} />
             All domains
           </button>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <h2
-              style={{
-                margin: 0,
-                fontSize: 22,
-                fontWeight: 800,
-                letterSpacing: "-0.02em",
-                overflowWrap: "anywhere",
-              }}
-            >
-              {current.domain}
-            </h2>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                padding: "2px 9px",
-                borderRadius: 999,
-                fontSize: 12,
-                fontWeight: 600,
-                color: statusMeta.color,
-                background: statusMeta.bg,
-                whiteSpace: "nowrap",
-              }}
-            >
-              {statusMeta.label}
-            </span>
+          <div className="dom-detail-title-row">
+            <h2>{current.domain}</h2>
+            <ToneBadge tone={statusMeta.tone}>{statusMeta.label}</ToneBadge>
           </div>
-          <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>
+          <div className="dom-detail-sub">
             Expires {fmtDate(current.expires_at)}
             {current.last_synced_at
               ? ` · Last synced ${fmtDateTime(current.last_synced_at)}`
@@ -1346,33 +1518,29 @@ export default function DomainDetail({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={refresh}
-          disabled={busy === "refresh"}
-        >
-          <HugeiconsIcon
-            icon={busy === "refresh" ? Loading03Icon : Refresh01Icon}
-            size={14}
-            className={busy === "refresh" ? "spin" : undefined}
-          />
-          {busy === "refresh" ? "Refreshing…" : "Refresh from registrar"}
-        </button>
+        <div className="dom-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={refresh}
+            disabled={busy === "refresh"}
+          >
+            <HugeiconsIcon
+              icon={busy === "refresh" ? Loading03Icon : Refresh01Icon}
+              size={14}
+              className={busy === "refresh" ? "spin" : undefined}
+            />
+            {busy === "refresh" ? "Refreshing…" : "Refresh from registrar"}
+          </button>
+        </div>
       </div>
 
-      {error && <InlineError message={error} />}
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
       <div
         role="tablist"
         aria-label="Domain management sections"
-        style={{
-          display: "flex",
-          gap: 6,
-          overflowX: "auto",
-          paddingBottom: 2,
-          borderBottom: "1px solid var(--border)",
-        }}
+        className="dom-tabs"
       >
         {DETAIL_TABS.map((t) => {
           const active = tab === t.id;
@@ -1382,19 +1550,8 @@ export default function DomainDetail({
               type="button"
               role="tab"
               aria-selected={active}
+              className="dom-tab"
               onClick={() => setTab(t.id)}
-              style={{
-                background: active ? "var(--brand-tint)" : "none",
-                border: "none",
-                borderBottom: `2px solid ${active ? "var(--brand-600)" : "transparent"}`,
-                color: active ? "var(--brand-text)" : "var(--text-secondary)",
-                padding: "9px 12px",
-                fontSize: 13,
-                fontWeight: active ? 700 : 500,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                borderRadius: "8px 8px 0 0",
-              }}
             >
               {t.label}
             </button>
@@ -1403,316 +1560,347 @@ export default function DomainDetail({
       </div>
 
       {tab === "overview" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <Panel>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Domain details</h3>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-                gap: 12,
-              }}
-            >
-              {[
-                { label: "Extension", value: `.${current.tld}` },
-                { label: "Status", value: statusMeta.label },
-                { label: "Registered", value: fmtDate(current.registered_at) },
-                { label: "Expires", value: fmtDate(current.expires_at) },
-                {
-                  label: "Auto-renew",
-                  value: current.auto_renew ? "Enabled" : "Disabled",
-                },
-                {
-                  label: "Transfer lock",
-                  value: current.theft_protection ? "Enabled" : "Disabled",
-                },
-                {
-                  label: "WHOIS privacy",
-                  value: current.whois_privacy ? "Enabled" : "Disabled",
-                },
-                {
-                  label: "Connected store",
-                  value: current.store_name || "Not connected",
-                },
-              ].map((row) => (
-                <div
-                  key={row.label}
-                  style={{
-                    padding: "10px 12px",
-                    borderRadius: 10,
-                    border: "1px solid var(--border)",
-                    background: "var(--surface-850)",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: "var(--text-muted)",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.04em",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {row.label}
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 600, marginTop: 3, overflowWrap: "anywhere" }}>
-                    {row.value}
-                  </div>
+        <div className="dom-overview-grid">
+          <div className="dom-overview-main">
+            <section className="dom-panel">
+              <div className="dom-panel__head">
+                <div>
+                  <h3 className="dom-panel__title">Domain details</h3>
+                  <p className="dom-panel__desc">
+                    Registration status and key settings at a glance.
+                  </p>
                 </div>
-              ))}
-            </div>
-            <div style={{ fontSize: 13, color: "var(--text-secondary)", overflowWrap: "anywhere" }}>
-              <strong style={{ color: "var(--text-primary)" }}>Nameservers:</strong>{" "}
-              {current.nameservers?.length
-                ? current.nameservers.join(", ")
-                : "Using Koraa defaults"}
-            </div>
-          </Panel>
-
-          <Panel>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Protection & renewal</h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {[
-                {
-                  key: "auto-renew",
-                  title: "Automatic renewal",
-                  desc: "Keep this domain registered by renewing it automatically before expiry.",
-                  enabled: current.auto_renew,
-                  run: (next: boolean) =>
-                    runDomainAction(
-                      "auto-renew",
-                      () => domainApi.setAutoRenew(current.id, next).then((r) => r.data),
-                      `Automatic renewal ${next ? "enabled" : "disabled"}.`
-                    ),
-                },
-                {
-                  key: "theft-protection",
-                  title: "Transfer lock (theft protection)",
-                  desc: "Prevent unauthorized transfers to another registrar.",
-                  enabled: current.theft_protection,
-                  run: (next: boolean) =>
-                    runDomainAction(
-                      "theft-protection",
-                      () =>
-                        domainApi
-                          .setTheftProtection(current.id, next)
-                          .then((r) => r.data),
-                      `Transfer lock ${next ? "enabled" : "disabled"}.`
-                    ),
-                },
-                {
-                  key: "whois-privacy",
-                  title: "WHOIS privacy",
-                  desc: "Hide your personal contact details from the public WHOIS record.",
-                  enabled: current.whois_privacy,
-                  run: (next: boolean) =>
-                    runDomainAction(
-                      "whois-privacy",
-                      () => domainApi.setWhoisPrivacy(current.id, next).then((r) => r.data),
-                      `WHOIS privacy ${next ? "enabled" : "disabled"}.`
-                    ),
-                },
-              ].map((row) => (
-                <div
-                  key={row.key}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 14,
-                    flexWrap: "wrap",
-                    padding: "12px 14px",
-                    borderRadius: 10,
-                    border: "1px solid var(--border)",
-                    background: "var(--surface-850)",
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: "1 1 240px" }}>
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>{row.title}</div>
-                    <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2, lineHeight: 1.45 }}>
-                      {row.desc}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${row.enabled ? "btn-secondary" : "btn-primary"}`}
-                    onClick={() => row.run(!row.enabled)}
-                    disabled={busy === row.key}
-                  >
-                    {busy === row.key ? (
-                      <HugeiconsIcon icon={Loading03Icon} size={14} className="spin" />
-                    ) : null}
-                    {row.enabled ? "Disable" : "Enable"}
-                  </button>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setTab("renew")}
-              >
-                <HugeiconsIcon icon={Clock01Icon} size={14} />
-                Renew domain
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() =>
-                  runDomainAction(
-                    "resend-verification",
-                    async () => {
-                      await domainApi.resendVerification(current.id);
-                      return current;
-                    },
-                    "Verification email requested."
-                  )
-                }
-                disabled={busy === "resend-verification"}
-              >
-                <HugeiconsIcon
-                  icon={busy === "resend-verification" ? Loading03Icon : Edit02Icon}
-                  size={14}
-                  className={busy === "resend-verification" ? "spin" : undefined}
-                />
-                Resend verification email
-              </button>
-              {isSuspended ? (
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setTab("renewal")}
+                >
+                  <HugeiconsIcon icon={Clock01Icon} size={14} />
+                  Renew domain
+                </button>
+              </div>
+              <div className="dom-info-grid">
+                {detailInfo.map((row) => (
+                  <div key={row.label} className="dom-info-item">
+                    <div className="dom-info-item__label">{row.label}</div>
+                    <div className="dom-info-item__value">{row.value}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="dom-panel">
+              <div>
+                <h3 className="dom-panel__title">Protection & renewal</h3>
+                <p className="dom-panel__desc">
+                  Control automatic renewal, transfer locking and WHOIS privacy
+                  for this domain.
+                </p>
+              </div>
+              <div className="dom-toggle-list">
+                {[
+                  {
+                    key: "auto-renew",
+                    title: "Automatic renewal",
+                    desc: "Keep this domain registered by renewing it automatically before expiry.",
+                    enabled: current.auto_renew,
+                    run: (next: boolean) =>
+                      runDomainAction(
+                        "auto-renew",
+                        () =>
+                          domainApi
+                            .setAutoRenew(current.id, next)
+                            .then((r) => r.data),
+                        `Automatic renewal ${next ? "enabled" : "disabled"}.`
+                      ),
+                  },
+                  {
+                    key: "theft-protection",
+                    title: "Transfer lock (theft protection)",
+                    desc: "Prevent unauthorized transfers to another registrar.",
+                    enabled: current.theft_protection,
+                    run: (next: boolean) =>
+                      runDomainAction(
+                        "theft-protection",
+                        () =>
+                          domainApi
+                            .setTheftProtection(current.id, next)
+                            .then((r) => r.data),
+                        `Transfer lock ${next ? "enabled" : "disabled"}.`
+                      ),
+                  },
+                  {
+                    key: "whois-privacy",
+                    title: "WHOIS privacy",
+                    desc: "Hide your personal contact details from the public WHOIS record.",
+                    enabled: current.whois_privacy,
+                    run: (next: boolean) =>
+                      runDomainAction(
+                        "whois-privacy",
+                        () =>
+                          domainApi
+                            .setWhoisPrivacy(current.id, next)
+                            .then((r) => r.data),
+                        `WHOIS privacy ${next ? "enabled" : "disabled"}.`
+                      ),
+                  },
+                ].map((row) => (
+                  <div key={row.key} className="dom-toggle-row">
+                    <div className="dom-toggle-row__text">
+                      <div className="dom-toggle-row__title">{row.title}</div>
+                      <div className="dom-toggle-row__desc">{row.desc}</div>
+                    </div>
+                    <div className="dom-toggle-row__actions">
+                      <ToneBadge tone={row.enabled ? "success" : "neutral"}>
+                        {row.enabled ? "On" : "Off"}
+                      </ToneBadge>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${row.enabled ? "btn-secondary" : "btn-primary"}`}
+                        onClick={() => row.run(!row.enabled)}
+                        disabled={busy === row.key}
+                      >
+                        {busy === row.key ? (
+                          <HugeiconsIcon
+                            icon={Loading03Icon}
+                            size={14}
+                            className="spin"
+                          />
+                        ) : null}
+                        {row.enabled ? "Disable" : "Enable"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <hr className="dom-divider" />
+              <div className="dom-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
                   onClick={() =>
                     runDomainAction(
-                      "unsuspend",
-                      () => domainApi.unsuspend(current.id).then((r) => r.data),
-                      "Domain unsuspended."
+                      "resend-verification",
+                      async () => {
+                        await domainApi.resendVerification(current.id);
+                        return current;
+                      },
+                      "Verification email requested."
                     )
                   }
-                  disabled={busy === "unsuspend"}
+                  disabled={busy === "resend-verification"}
                 >
                   <HugeiconsIcon
-                    icon={busy === "unsuspend" ? Loading03Icon : Tick02Icon}
+                    icon={
+                      busy === "resend-verification" ? Loading03Icon : Edit02Icon
+                    }
                     size={14}
-                    className={busy === "unsuspend" ? "spin" : undefined}
+                    className={
+                      busy === "resend-verification" ? "spin" : undefined
+                    }
                   />
-                  Unsuspend domain
+                  Resend verification email
                 </button>
-              ) : (
+                {isSuspended ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() =>
+                      runDomainAction(
+                        "unsuspend",
+                        () => domainApi.unsuspend(current.id).then((r) => r.data),
+                        "Domain unsuspended."
+                      )
+                    }
+                    disabled={busy === "unsuspend"}
+                  >
+                    <HugeiconsIcon
+                      icon={busy === "unsuspend" ? Loading03Icon : Tick02Icon}
+                      size={14}
+                      className={busy === "unsuspend" ? "spin" : undefined}
+                    />
+                    Unsuspend domain
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Suspend ${current.domain}? Its website and email will stop resolving until it is unsuspended.`
+                        )
+                      ) {
+                        return;
+                      }
+                      void runDomainAction(
+                        "suspend",
+                        () => domainApi.suspend(current.id).then((r) => r.data),
+                        "Domain suspended."
+                      );
+                    }}
+                    disabled={busy === "suspend"}
+                  >
+                    <HugeiconsIcon
+                      icon={busy === "suspend" ? Loading03Icon : Shield02Icon}
+                      size={14}
+                      className={busy === "suspend" ? "spin" : undefined}
+                    />
+                    Suspend domain
+                  </button>
+                )}
+              </div>
+            </section>
+          </div>
+
+          <div className="dom-overview-side">
+            <section className="dom-panel">
+              <div className="dom-panel__head">
+                <div>
+                  <h3 className="dom-panel__title">Nameservers</h3>
+                  <p className="dom-panel__desc">
+                    The DNS servers currently handling this domain.
+                  </p>
+                </div>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => {
-                    if (
-                      !window.confirm(
-                        `Suspend ${current.domain}? Its website and email will stop resolving until it is unsuspended.`
-                      )
-                    ) {
-                      return;
-                    }
-                    void runDomainAction(
-                      "suspend",
-                      () => domainApi.suspend(current.id).then((r) => r.data),
-                      "Domain suspended."
-                    );
+                    setDnsTab("nameservers");
+                    setTab("dns");
                   }}
-                  disabled={busy === "suspend"}
                 >
-                  <HugeiconsIcon
-                    icon={busy === "suspend" ? Loading03Icon : Shield02Icon}
-                    size={14}
-                    className={busy === "suspend" ? "spin" : undefined}
-                  />
-                  Suspend domain
+                  Manage
                 </button>
-              )}
-            </div>
-          </Panel>
-
-          <Panel>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Connect to a store</h3>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-              Point this domain at one of your Koraa storefronts. Connecting replaces any
-              other custom domain currently attached to that store.
-            </p>
-            {current.store_name && (
-              <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-                Currently connected to <strong>{current.store_name}</strong>.
               </div>
-            )}
-            <form onSubmit={connectStore} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-              <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-                <label className="input-label" htmlFor="connect-store-select">
-                  Store
-                </label>
-                <select
-                  id="connect-store-select"
-                  className="input"
-                  value={storeId}
-                  onChange={(e) => setStoreId(e.target.value)}
-                  disabled={!stores.length}
-                >
-                  {stores.length === 0 && <option value="">No stores available</option>}
-                  {stores.map((store) => (
-                    <option key={store.id} value={store.id}>
-                      {store.name}
-                    </option>
+              {current.nameservers?.length ? (
+                <div className="dom-ns-chips">
+                  {current.nameservers.map((ns) => (
+                    <code key={ns} className="dom-chip">
+                      {ns}
+                    </code>
                   ))}
-                </select>
+                </div>
+              ) : (
+                <p className="dom-section-desc" style={{ margin: 0 }}>
+                  Using Koraa default nameservers.
+                </p>
+              )}
+            </section>
+
+            <section className="dom-panel">
+              <div>
+                <h3 className="dom-panel__title">Connected store</h3>
+                <p className="dom-panel__desc">
+                  Point this domain at one of your Koraa storefronts. Connecting
+                  replaces any other custom domain currently attached to that
+                  store.
+                </p>
               </div>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={busy === "connect-store" || !stores.length}
-              >
-                {busy === "connect-store" ? (
-                  <HugeiconsIcon icon={Loading03Icon} size={15} className="spin" />
-                ) : (
-                  <HugeiconsIcon icon={GlobalIcon} size={15} />
+              {current.store_name && (
+                <div className="dom-key-value">
+                  <span className="dom-key-value__label">Currently connected</span>
+                  <span>{current.store_name}</span>
+                </div>
+              )}
+              <form onSubmit={connectStore} className="dom-form" noValidate>
+                <div className="dom-field">
+                  <label className="input-label" htmlFor="connect-store-select">
+                    Store
+                  </label>
+                  <select
+                    id="connect-store-select"
+                    className={`input${storeFieldError ? " input-error" : ""}`}
+                    value={storeId}
+                    onChange={(e) => {
+                      setStoreId(e.target.value);
+                      if (storeFieldError || storeError) {
+                        setStoreFieldError("");
+                        setStoreError("");
+                      }
+                    }}
+                    disabled={!stores.length}
+                    aria-invalid={storeFieldError ? true : undefined}
+                    aria-describedby={
+                      storeFieldError ? "connect-store-error" : undefined
+                    }
+                  >
+                    {stores.length === 0 && (
+                      <option value="">No stores available</option>
+                    )}
+                    {stores.map((store) => (
+                      <option key={store.id} value={store.id}>
+                        {store.name}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError
+                    id="connect-store-error"
+                    message={storeFieldError}
+                  />
+                </div>
+                {storeError && (
+                  <InlineAlert tone="danger">{storeError}</InlineAlert>
                 )}
-                Connect domain
-              </button>
-            </form>
-            {storeError && (
-              <p role="alert" style={{ margin: 0, color: "var(--danger-text)", fontSize: 14 }}>
-                {storeError}
-              </p>
-            )}
-          </Panel>
+                <div className="dom-form-actions">
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={busy === "connect-store" || !stores.length}
+                  >
+                    {busy === "connect-store" ? (
+                      <HugeiconsIcon
+                        icon={Loading03Icon}
+                        size={15}
+                        className="spin"
+                      />
+                    ) : (
+                      <HugeiconsIcon icon={GlobalIcon} size={15} />
+                    )}
+                    Connect domain
+                  </button>
+                </div>
+              </form>
+              {!stores.length && (
+                <p className="dom-form-footnote">
+                  You do not have a store you can manage yet.
+                </p>
+              )}
+            </section>
+          </div>
         </div>
       )}
 
-      {tab === "renew" && (
-        <Panel>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Renew {current.domain}</h3>
-          <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-            Current expiry: <strong>{fmtDate(current.expires_at)}</strong>. Renewal adds
-            the selected term to your registration once payment is confirmed.
-          </p>
+      {tab === "renewal" && (
+        <section className="dom-panel">
+          <div className="dom-panel__head">
+            <div>
+              <h3 className="dom-panel__title">Renew {current.domain}</h3>
+              <p className="dom-panel__desc">
+                Current expiry: <strong>{fmtDate(current.expires_at)}</strong>.
+                Renewal adds the selected term to your registration once payment
+                is confirmed.
+              </p>
+            </div>
+            <ToneBadge tone={statusMeta.tone}>{statusMeta.label}</ToneBadge>
+          </div>
           {renewOrder ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 12,
-                  flexWrap: "wrap",
-                  padding: "12px 14px",
-                  borderRadius: 10,
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-850)",
-                }}
-              >
+            <div className="dom-panel__body">
+              <div className="dom-order-preview">
                 <div>
-                  <div style={{ fontWeight: 700 }}>{renewOrder.domain}</div>
-                  <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                  <div className="dom-order-preview__domain">
+                    {renewOrder.domain}
+                  </div>
+                  <div className="dom-order-preview__meta">
                     Renewal · {renewOrder.years} year
                     {renewOrder.years === 1 ? "" : "s"}
                   </div>
                 </div>
-                <div style={{ fontWeight: 700 }}>
-                  {fmtXaf(renewOrder.amount, renewOrder.currency)}
+                <div>
+                  <div className="dom-order-preview__label">Amount due</div>
+                  <div className="dom-order-preview__amount">
+                    {fmtXaf(renewOrder.amount, renewOrder.currency)}
+                  </div>
                 </div>
               </div>
               <OrderPayControl
@@ -1722,7 +1910,7 @@ export default function DomainDetail({
                 onUpdated={onChanged}
                 onSuccess={handleRenewSuccess}
               />
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <div className="dom-actions">
                 {onGoOrders && (
                   <button
                     type="button"
@@ -1742,123 +1930,188 @@ export default function DomainDetail({
               </div>
             </div>
           ) : (
-            <form onSubmit={createRenewal} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ maxWidth: 240 }}>
-                <label className="input-label" htmlFor="renew-years">
-                  Renewal term
-                </label>
-                <select
-                  id="renew-years"
-                  className="input"
-                  value={renewYears}
-                  onChange={(e) => setRenewYears(Number(e.target.value))}
-                >
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>
-                      {n} year{n === 1 ? "" : "s"}
-                    </option>
-                  ))}
-                </select>
+            <form onSubmit={createRenewal} className="dom-form" noValidate>
+              <div className="dom-form-grid dom-form-grid--compact">
+                <div className="dom-field">
+                  <label className="input-label" htmlFor="renew-years">
+                    Renewal term
+                  </label>
+                  <select
+                    id="renew-years"
+                    className={`input${renewFieldErrors.years ? " input-error" : ""}`}
+                    value={renewYears}
+                    onChange={(e) => {
+                      setRenewYears(Number(e.target.value));
+                      if (renewFieldErrors.years) {
+                        setRenewFieldErrors({});
+                        setRenewError("");
+                      }
+                    }}
+                    aria-invalid={renewFieldErrors.years ? true : undefined}
+                    aria-describedby={
+                      renewFieldErrors.years ? "renew-years-error" : undefined
+                    }
+                  >
+                    {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n} year{n === 1 ? "" : "s"}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError
+                    id="renew-years-error"
+                    message={renewFieldErrors.years}
+                  />
+                </div>
               </div>
-              {renewError && (
-                <p role="alert" style={{ margin: 0, color: "var(--danger-text)", fontSize: 14 }}>
-                  {renewError}
-                </p>
-              )}
-              <div>
-                <button type="submit" className="btn btn-primary" disabled={busy === "renew"}>
+              {renewError && <InlineAlert tone="danger">{renewError}</InlineAlert>}
+              <div className="dom-form-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={busy === "renew"}
+                >
                   {busy === "renew" ? (
-                    <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
+                    <HugeiconsIcon
+                      icon={Loading03Icon}
+                      size={16}
+                      className="spin"
+                    />
                   ) : null}
                   Continue to payment
                 </button>
               </div>
-              <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
-                The final price is calculated from the live registrar quote when you
-                continue.
+              <p className="dom-form-footnote">
+                The final price is calculated from the live registrar quote when
+                you continue.
               </p>
             </form>
           )}
-        </Panel>
-      )}
-
-      {tab === "nameservers" && (
-        <Panel>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Nameservers</h3>
-          <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-            Enter two or more nameservers, one per line or comma separated. Changing
-            nameservers takes effect at the registry and may take time to propagate.
-          </p>
-          <form onSubmit={saveNameservers} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <div>
-              <label className="input-label" htmlFor="nameserver-list">
-                Nameservers
-              </label>
-              <textarea
-                id="nameserver-list"
-                className="input"
-                rows={4}
-                value={nsText}
-                onChange={(e) => setNsText(e.target.value)}
-                placeholder={"ns1.camoogroup.com\nns2.camoogroup.com"}
-                spellCheck={false}
-                autoComplete="off"
-              />
-            </div>
-            {nsError && (
-              <p role="alert" style={{ margin: 0, color: "var(--danger-text)", fontSize: 14 }}>
-                {nsError}
-              </p>
-            )}
-            <div>
-              <button type="submit" className="btn btn-primary" disabled={busy === "nameservers"}>
-                {busy === "nameservers" ? (
-                  <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
-                ) : null}
-                Save nameservers
-              </button>
-            </div>
-          </form>
-        </Panel>
+        </section>
       )}
 
       {tab === "dns" && (
-        <DnsPanel
-          domain={current}
-          onActivated={(zoneId) => {
-            setCurrent((prev) => ({
-              ...prev,
-              dns_activated: true,
-              dns_zone_id: zoneId,
-            }));
-            void onChanged();
-          }}
-        />
+        <div className="dom-stack">
+          <div
+            role="tablist"
+            aria-label="DNS settings"
+            className="dom-subtabs"
+          >
+            {DNS_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={dnsTab === t.id}
+                className="dom-subtab"
+                onClick={() => setDnsTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {dnsTab === "nameservers" && (
+            <section className="dom-panel">
+              <div>
+                <h3 className="dom-panel__title">Nameservers</h3>
+                <p className="dom-panel__desc">
+                  Enter two or more nameservers, one per line or comma separated.
+                  Changing nameservers takes effect at the registry and may take
+                  time to propagate.
+                </p>
+              </div>
+              <form onSubmit={saveNameservers} className="dom-form" noValidate>
+                <div className="dom-field">
+                  <label className="input-label" htmlFor="nameserver-list">
+                    Nameservers
+                  </label>
+                  <textarea
+                    id="nameserver-list"
+                    className={`input${nsFieldError ? " input-error" : ""}`}
+                    rows={4}
+                    value={nsText}
+                    onChange={(e) => {
+                      setNsText(e.target.value);
+                      if (nsFieldError || nsError) {
+                        setNsFieldError("");
+                        setNsError("");
+                      }
+                    }}
+                    placeholder={"ns1.camoogroup.com\nns2.camoogroup.com"}
+                    spellCheck={false}
+                    autoComplete="off"
+                    aria-invalid={nsFieldError ? true : undefined}
+                    aria-describedby={
+                      nsFieldError ? "nameservers-error" : undefined
+                    }
+                  />
+                  <FieldError id="nameservers-error" message={nsFieldError} />
+                  <p className="input-hint" style={{ marginTop: 6 }}>
+                    One hostname per line, or separate them with commas. Use at
+                    least two and no more than five nameservers.
+                  </p>
+                </div>
+                {nsError && <InlineAlert tone="danger">{nsError}</InlineAlert>}
+                <div className="dom-form-actions">
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={busy === "nameservers"}
+                  >
+                    {busy === "nameservers" ? (
+                      <HugeiconsIcon
+                        icon={Loading03Icon}
+                        size={16}
+                        className="spin"
+                      />
+                    ) : null}
+                    Save nameservers
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {dnsTab === "dns-records" && (
+            <DnsRecordsPanel
+              domain={current}
+              onActivated={(zoneId) => {
+                setCurrent((prev) => ({
+                  ...prev,
+                  dns_activated: true,
+                  dns_zone_id: zoneId,
+                }));
+                void onChanged();
+              }}
+            />
+          )}
+
+          {dnsTab === "dnssec" && <DnssecPanel domainId={current.id} />}
+        </div>
       )}
 
-      {tab === "dnssec" && <DnssecPanel domainId={current.id} />}
-
       {tab === "contact" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {contactError && <InlineError message={contactError} />}
-          <Panel>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-                flexWrap: "wrap",
-              }}
-            >
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-                Current registrant contact
-              </h3>
+        <div className="dom-stack">
+          {contactError && <InlineAlert tone="danger">{contactError}</InlineAlert>}
+          <section className="dom-panel">
+            <div className="dom-panel__head">
+              <div>
+                <h3 className="dom-panel__title">Current registrant contact</h3>
+                <p className="dom-panel__desc">
+                  The registrar uses these details for ownership verification
+                  and official notices.
+                </p>
+              </div>
               {currentContact && !editingContact && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setEditingContact(true)}
+                  onClick={() => {
+                    setContactError("");
+                    setAssignFieldError("");
+                    setEditingContact(true);
+                  }}
                 >
                   <HugeiconsIcon icon={Edit02Icon} size={14} />
                   Edit details
@@ -1867,10 +2120,7 @@ export default function DomainDetail({
             </div>
 
             {contactsLoading && !currentContact ? (
-              <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: "var(--text-muted)" }}>
-                <HugeiconsIcon icon={Loading03Icon} size={16} className="spin" />
-                Loading contact…
-              </div>
+              <LoadingRow>Loading contact…</LoadingRow>
             ) : currentContact ? (
               editingContact ? (
                 <ContactForm
@@ -1880,57 +2130,78 @@ export default function DomainDetail({
                   onCancel={() => setEditingContact(false)}
                 />
               ) : (
-                <div style={{ fontSize: 14, lineHeight: 1.6, color: "var(--text-secondary)" }}>
-                  <div style={{ fontWeight: 700, color: "var(--text-primary)" }}>
-                    {currentContact.name}
-                    {currentContact.is_default && (
-                      <span className="badge badge-brand" style={{ marginLeft: 8 }}>
-                        Default
-                      </span>
-                    )}
-                  </div>
-                  <div>{currentContact.email}</div>
-                  <div>
-                    {currentContact.address_1}
-                    {currentContact.address_2 ? `, ${currentContact.address_2}` : ""}
-                    {currentContact.address_3 ? `, ${currentContact.address_3}` : ""}
-                  </div>
-                  <div>
-                    {currentContact.city}, {currentContact.state}{" "}
-                    {currentContact.zipcode}, {currentContact.ccode}
-                  </div>
-                  <div>
-                    +{currentContact.phone_cc} {currentContact.phone}
+                <div className="dom-contact-summary">
+                  <div className="dom-contact-summary__main">
+                    <div className="dom-contact-name">
+                      {currentContact.name}
+                      {currentContact.is_default && (
+                        <ToneBadge tone="brand">Default</ToneBadge>
+                      )}
+                    </div>
+                    <div className="dom-contact-lines">
+                      <div>{currentContact.email}</div>
+                      <div>
+                        {currentContact.address_1}
+                        {currentContact.address_2
+                          ? `, ${currentContact.address_2}`
+                          : ""}
+                        {currentContact.address_3
+                          ? `, ${currentContact.address_3}`
+                          : ""}
+                      </div>
+                      <div>
+                        {currentContact.city}, {currentContact.state}{" "}
+                        {currentContact.zipcode}, {currentContact.ccode}
+                      </div>
+                      <div>
+                        +{currentContact.phone_cc} {currentContact.phone}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )
             ) : (
-              <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)", lineHeight: 1.5 }}>
-                This domain has no saved contact. Choose an existing contact below or add
-                one from the Contacts tab.
-              </p>
+              <EmptyState
+                compact
+                description="This domain has no saved contact. Choose an existing contact below or add one from the Contacts tab."
+              />
             )}
-          </Panel>
+          </section>
 
-          <Panel>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-              Use another contact
-            </h3>
-            {contacts.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)" }}>
-                You have no saved contacts yet. Add one from the Contacts tab.
+          <section className="dom-panel">
+            <div>
+              <h3 className="dom-panel__title">Use another contact</h3>
+              <p className="dom-panel__desc">
+                Switch the registrant contact for this domain to another saved
+                contact.
               </p>
+            </div>
+            {contacts.length === 0 ? (
+              <EmptyState
+                compact
+                description="You have no saved contacts yet. Add one from the Contacts tab."
+              />
             ) : (
-              <form onSubmit={assignContact} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-                <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+              <form onSubmit={assignContact} className="dom-form" noValidate>
+                <div className="dom-field" style={{ maxWidth: 520 }}>
                   <label className="input-label" htmlFor="assign-contact">
                     Registrant contact
                   </label>
                   <select
                     id="assign-contact"
-                    className="input"
+                    className={`input${assignFieldError ? " input-error" : ""}`}
                     value={assignContactId}
-                    onChange={(e) => setAssignContactId(e.target.value)}
+                    onChange={(e) => {
+                      setAssignContactId(e.target.value);
+                      if (assignFieldError || contactError) {
+                        setAssignFieldError("");
+                        setContactError("");
+                      }
+                    }}
+                    aria-invalid={assignFieldError ? true : undefined}
+                    aria-describedby={
+                      assignFieldError ? "assign-contact-error" : undefined
+                    }
                   >
                     {contacts.map((contact) => (
                       <option key={contact.id} value={contact.id}>
@@ -1939,20 +2210,30 @@ export default function DomainDetail({
                       </option>
                     ))}
                   </select>
+                  <FieldError
+                    id="assign-contact-error"
+                    message={assignFieldError}
+                  />
                 </div>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={busy === "assign-contact" || !assignContactId}
-                >
-                  {busy === "assign-contact" ? (
-                    <HugeiconsIcon icon={Loading03Icon} size={15} className="spin" />
-                  ) : null}
-                  Use this contact
-                </button>
+                <div className="dom-form-actions">
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={busy === "assign-contact" || !assignContactId}
+                  >
+                    {busy === "assign-contact" ? (
+                      <HugeiconsIcon
+                        icon={Loading03Icon}
+                        size={15}
+                        className="spin"
+                      />
+                    ) : null}
+                    Use this contact
+                  </button>
+                </div>
               </form>
             )}
-          </Panel>
+          </section>
         </div>
       )}
 

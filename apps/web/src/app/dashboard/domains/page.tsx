@@ -13,6 +13,7 @@ import ContactsPanel from "./ContactsPanel";
 import OrdersPanel from "./OrdersPanel";
 import OwnedDomains from "./OwnedDomains";
 import { apiError } from "./utils";
+import "./domains.css";
 
 type Tab = "domains" | "buy" | "orders" | "contacts";
 
@@ -25,18 +26,15 @@ export default function DomainsDashboardPage() {
       <Suspense
         fallback={
           <div
-            style={{
-              minHeight: 320,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            className="dom-page-loading"
+            role="status"
+            aria-label="Loading domains"
           >
             <HugeiconsIcon
               icon={Loading03Icon}
               size={26}
               className="spin"
-              color="var(--brand-500)"
+              color="var(--brand-solid)"
             />
           </div>
         }
@@ -136,34 +134,20 @@ function DomainsView() {
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-      <div>
-        <h1
-          style={{
-            fontSize: 28,
-            fontWeight: 800,
-            margin: "0 0 6px",
-            letterSpacing: "-0.02em",
-          }}
-        >
-          Domains
-        </h1>
-        <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-          Search, register, transfer and manage your domains — then connect them to a
-          Koraa storefront.
+    <div className="dom-page">
+      <header className="dom-hero">
+        <p className="dom-eyebrow">Domain management</p>
+        <h1>Domains</h1>
+        <p>
+          Search, register, transfer and manage your domains — then connect them
+          to a Koraa storefront.
         </p>
-      </div>
+      </header>
 
       <div
         role="tablist"
         aria-label="Domain dashboard sections"
-        style={{
-          display: "flex",
-          gap: 6,
-          overflowX: "auto",
-          paddingBottom: 2,
-          borderBottom: "1px solid var(--border)",
-        }}
+        className="dom-tabs"
       >
         {tabs.map((t) => {
           const active = tab === t.id;
@@ -173,41 +157,12 @@ function DomainsView() {
               type="button"
               role="tab"
               aria-selected={active}
+              className="dom-tab"
               onClick={() => setTab(t.id)}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 7,
-                background: active ? "var(--brand-tint)" : "none",
-                border: "none",
-                borderBottom: `2px solid ${active ? "var(--brand-600)" : "transparent"}`,
-                color: active ? "var(--brand-text)" : "var(--text-secondary)",
-                padding: "10px 14px",
-                fontSize: 14,
-                fontWeight: active ? 700 : 500,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                borderRadius: "8px 8px 0 0",
-              }}
             >
               {t.label}
               {t.count > 0 && (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    minWidth: 20,
-                    padding: "1px 6px",
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    background: active
-                      ? "color-mix(in srgb, var(--brand-600) 18%, transparent)"
-                      : "var(--surface-800)",
-                    color: active ? "var(--brand-text)" : "var(--text-muted)",
-                  }}
-                >
+                <span className="dom-tab__count" aria-hidden="true">
                   {t.count}
                 </span>
               )}

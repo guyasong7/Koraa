@@ -155,7 +155,9 @@ def validate_nameservers(raw) -> list[str]:
     elif isinstance(raw, (list, tuple)):
         items = [str(part).strip() for part in raw]
     else:
-        raise _validation("Nameservers must be a list of hostnames.")
+        raise _validation(
+            "Nameservers must be a list of hostnames, such as ns1.example.com."
+        )
 
     cleaned: list[str] = []
     for item in items:
@@ -163,13 +165,19 @@ def validate_nameservers(raw) -> list[str]:
             continue
         host = item.lower().rstrip(".")
         if not _HOSTNAME_RE.match(host):
-            raise _validation(f"{item!r} is not a valid nameserver hostname.")
+            raise _validation(
+                f'Nameservers: "{item}" is not a valid hostname. Use names such '
+                "as ns1.example.com."
+            )
         if host not in cleaned:
             cleaned.append(host)
     if len(cleaned) < 2:
-        raise _validation("At least two nameservers are required.")
+        raise _validation(
+            "Nameservers: enter at least two hostnames, such as ns1.example.com "
+            "and ns2.example.com."
+        )
     if len(cleaned) > 5:
-        raise _validation("No more than five nameservers are supported.")
+        raise _validation("Nameservers: enter no more than five hostnames.")
     return cleaned
 
 
@@ -932,20 +940,24 @@ def dnssec_action(domain: RegisteredDomain, action: str, payload: dict | None = 
             algorithm = int(payload.get("algorithm"))
             digest_type = int(payload.get("digest_type"))
         except (TypeError, ValueError) as exc:
-            raise _validation("key_tag, algorithm and digest_type must be integers.") from exc
+            raise _validation(
+                "Enter the key tag, algorithm and digest type as whole numbers."
+            ) from exc
         digest = str(payload.get("digest") or "").strip().upper()
         if not (1 <= key_tag <= 65535):
-            raise _validation("key_tag must be between 1 and 65535.")
+            raise _validation("Key tag must be between 1 and 65535.")
         if algorithm not in _DNSSEC_ALGORITHMS:
             raise _validation(
-                "algorithm must be one of 2, 3, 7, 8, 13, 14, 15 or 16."
+                "Algorithm must be one of 2, 3, 7, 8, 13, 14, 15 or 16."
             )
         if digest_type not in _DNSSEC_DIGEST_TYPES:
-            raise _validation("digest_type must be 2 (SHA-256) or 4 (SHA-384).")
+            raise _validation(
+                "Digest type must be 2 (SHA-256) or 4 (SHA-384)."
+            )
         expected = 64 if digest_type == 2 else 96
         if not re.fullmatch(r"[0-9A-F]+", digest) or len(digest) != expected:
             raise _validation(
-                f"digest must be {expected} hexadecimal characters for this digest type."
+                f"Digest must be {expected} hexadecimal characters for this digest type."
             )
         fn = lambda: camoo.dnssec_add(
             camoo_id,
@@ -957,10 +969,12 @@ def dnssec_action(domain: RegisteredDomain, action: str, payload: dict | None = 
     elif action == "delete":
         ds_id = payload.get("ds_id")
         if ds_id in (None, ""):
-            raise _validation("ds_id is required.")
+            raise _validation("Choose the DS record to delete.")
         fn = lambda: camoo.dnssec_delete(camoo_id, ds_id)
     else:
-        raise _validation("Unknown DNSSEC action. Use generate, apply, add or delete.")
+        raise _validation(
+            "Choose a DNSSEC action: generate, apply, add or delete."
+        )
 
     result = _run_management(
         domain,
@@ -998,30 +1012,47 @@ def _clean_dns_host(raw) -> str:
     if not host or host == "@":
         return "@"
     if any(ch.isspace() for ch in host):
-        raise _validation("DNS host contains whitespace.")
+        raise _validation("Enter a DNS host without spaces, such as @ or www.")
     if len(host) > 253:
-        raise _validation("DNS host is too long.")
+        raise _validation("DNS host must be 253 characters or fewer.")
     labels = host.split(".")
     for index, label in enumerate(labels):
         if not label or len(label) > 63:
-            raise _validation("DNS host is not valid.")
+            raise _validation(
+                "Enter a valid DNS host, such as @, www or _service._tcp."
+            )
         if label == "*":
             if index != 0:
-                raise _validation("A wildcard is only allowed as the leftmost label.")
+                raise _validation(
+                    "A wildcard (*) can only be the leftmost part of a DNS host."
+                )
             continue
         # Underscores are valid in service records (SRV, TXT, DKIM, DMARC).
         if not re.fullmatch(r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?", label):
-            raise _validation("DNS host is not valid.")
+            raise _validation(
+                "Enter a valid DNS host, such as @, www or _service._tcp."
+            )
     return host
 
 
+_DNS_FIELD_LABELS = {
+    "ttl": "TTL",
+    "priority": "Priority",
+    "port": "Port",
+    "weight": "Weight",
+}
+
+
 def _int_in_range(value, *, field: str, minimum: int, maximum: int) -> int:
+    label = _DNS_FIELD_LABELS.get(field, field.replace("_", " ").capitalize())
     try:
         number = int(value)
     except (TypeError, ValueError) as exc:
-        raise _validation(f"{field} must be a whole number.") from exc
+        raise _validation(f"{label} must be a whole number.") from exc
     if number < minimum or number > maximum:
-        raise _validation(f"{field} must be between {minimum} and {maximum}.")
+        raise _validation(
+            f"{label} must be between {minimum} and {maximum}."
+        )
     return number
 
 
@@ -1035,15 +1066,19 @@ def add_dns_record(domain: RegisteredDomain, data: dict) -> DomainDnsRecord:
     host = _clean_dns_host(data.get("host"))
     value = str(data.get("value") or "").strip()
     if not value:
-        raise _validation("Record value is required.")
+        raise _validation("Enter the record value.")
     if record_type == "A":
         if not re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", value) or any(
             int(part) > 255 for part in value.split(".")
         ):
-            raise _validation("A record value must be an IPv4 address.")
+            raise _validation(
+                "Enter the A record value as an IPv4 address, such as 203.0.113.10."
+            )
     elif record_type == "AAAA":
         if ":" not in value:
-            raise _validation("AAAA record value must be an IPv6 address.")
+            raise _validation(
+                "Enter the AAAA record value as an IPv6 address, such as 2001:db8::1."
+            )
     elif record_type == "CNAME":
         value = value.lower().rstrip(".")
     ttl = _int_in_range(data.get("ttl", 14400), field="ttl", minimum=60, maximum=86400)
@@ -1068,7 +1103,7 @@ def add_dns_record(domain: RegisteredDomain, data: dict) -> DomainDnsRecord:
         priority = 10
     if record_type == "SRV":
         if priority is None or port is None or weight is None:
-            raise _validation("SRV records need priority, weight and port.")
+            raise _validation("SRV records need a priority, weight and port.")
         if not re.fullmatch(r"_[a-z0-9-]+\._(?:tcp|udp)", host):
             raise _validation("SRV host must look like _service._tcp or _service._udp.")
 
@@ -1121,10 +1156,14 @@ def delete_dns_record(domain: RegisteredDomain, record_id) -> None:
     if record is None:
         raise _not_found("DNS record not found.")
     if not record.camoo_record_id:
-        raise _validation("This record is not linked to a Camoo record id.")
+        raise _validation(
+            "This DNS record is not linked to the registrar yet. Refresh the DNS records and try again."
+        )
     zone_id = record.zone_id or domain.dns_zone_id
     if not zone_id:
-        raise _validation("This domain has no active DNS zone.")
+        raise _validation(
+            "This domain has no active DNS zone yet. Save a DNS record to activate it first."
+        )
     try:
         camoo.dns_delete_record(zone_id=zone_id, record_id=record.camoo_record_id)
     except (CamooUnavailable, CamooRejected, ImproperlyConfigured) as exc:

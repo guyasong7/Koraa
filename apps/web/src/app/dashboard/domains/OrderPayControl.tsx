@@ -2,21 +2,35 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  AlertCircleIcon,
-  CheckmarkCircle02Icon,
-  Loading03Icon,
-  Refresh01Icon,
-} from "@hugeicons/core-free-icons";
+import { Loading03Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { domainApi, type DomainOrder, type DomainPayResult } from "@/lib/api";
 import { isPlausibleMsisdn } from "@/lib/momo";
 import { toast } from "@/lib/toast";
-import { apiError, fmtXaf } from "./utils";
+import { FieldError, InlineAlert } from "./DomainUi";
+import { apiError, fmtXaf, parseApiError } from "./utils";
 
 const POLL_INTERVAL_MS = 4000;
 const POLL_TIMEOUT_MS = 3 * 60 * 1000;
+const PHONE_HINT = "Enter a valid Cameroonian mobile money number, such as 670 00 00 00.";
 
 type Phase = "idle" | "polling" | "success" | "failed" | "unknown";
+
+/** Remove raw gateway internals before a payment failure reaches the UI. */
+function cleanPaymentFailure(message: string): string {
+  const text = String(message || "").trim();
+  const stripped = text.replace(/^Payment rejected:\s*/i, "").trim();
+  if (/^Fapshi\b/i.test(stripped)) {
+    return "The payment service could not start this charge. Please try again later or contact support.";
+  }
+  return stripped || text;
+}
+
+/** Turn phone-specific API failures into an inline, actionable field error. */
+function phoneFailureMessage(message: string): string {
+  const text = cleanPaymentFailure(message);
+  if (!text || !/phone|mobile money|msisdn/i.test(text)) return "";
+  return text;
+}
 
 export default function OrderPayControl({
   order,
@@ -34,6 +48,15 @@ export default function OrderPayControl({
   /** Fired once when the order completes. */
   onSuccess?: (data: DomainPayResult) => void;
 }) {
+  const initialError =
+    order.status === "provisioning_failed"
+      ? order.error_message || "Payment confirmed, but provisioning needs attention."
+      : order.status === "failed"
+      ? order.error_message || "The payment was not completed."
+      : "";
+  const friendlyInitialError = cleanPaymentFailure(initialError);
+  const initialPhoneError =
+    order.status === "failed" ? phoneFailureMessage(initialError) : "";
   const [phone, setPhone] = useState(defaultPhone);
   const [phase, setPhase] = useState<Phase>(
     order.status === "completed" ? "success" : "idle"
@@ -44,12 +67,9 @@ export default function OrderPayControl({
       : ""
   );
   const [error, setError] = useState(
-    order.status === "provisioning_failed"
-      ? order.error_message || "Payment confirmed, but provisioning needs attention."
-      : order.status === "failed"
-      ? order.error_message || "The payment was not completed."
-      : ""
+    initialPhoneError ? "" : friendlyInitialError
   );
+  const [phoneError, setPhoneError] = useState(initialPhoneError);
   const [lastData, setLastData] = useState<DomainPayResult | null>(null);
   const [starting, setStarting] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -73,6 +93,13 @@ export default function OrderPayControl({
 
   useEffect(() => stopPolling, [stopPolling]);
 
+  const focusPhoneInput = useCallback(() => {
+    requestAnimationFrame(() => {
+      const input = document.getElementById(`pay-phone-${order.id}`);
+      if (input instanceof HTMLElement) input.focus();
+    });
+  }, [order.id]);
+
   const applyResult = useCallback(
     (data: DomainPayResult): boolean => {
       setLastData(data);
@@ -81,6 +108,7 @@ export default function OrderPayControl({
         setPhase("success");
         setMessage(data.message || "Payment confirmed and your domain is ready.");
         setError("");
+        setPhoneError("");
         updatedRef.current?.();
         successRef.current?.(data);
         return true;
@@ -98,19 +126,29 @@ export default function OrderPayControl({
       }
       if (data.status === "failed") {
         stopPolling();
-        setPhase("failed");
-        setError(
+        const failure = cleanPaymentFailure(
           data.error ||
             data.message ||
             "The payment was not completed. You can try again."
         );
+        const phoneFailure = phoneFailureMessage(failure);
         updatedRef.current?.();
+        if (phoneFailure) {
+          setPhase("idle");
+          setError("");
+          setPhoneError(phoneFailure);
+          focusPhoneInput();
+        } else {
+          setPhase("failed");
+          setError(failure);
+          setPhoneError("");
+        }
         return true;
       }
       if (data.message) setMessage(data.message);
       return false;
     },
-    [stopPolling]
+    [focusPhoneInput, stopPolling]
   );
 
   const verifyOnce = useCallback(
@@ -166,11 +204,15 @@ export default function OrderPayControl({
   const startPayment = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!isPlausibleMsisdn(phone)) {
-      setError("Enter a valid Cameroonian mobile money number, e.g. 670 00 00 00.");
+      setPhoneError(PHONE_HINT);
+      setError("");
+      const input = document.getElementById(`pay-phone-${order.id}`);
+      if (input instanceof HTMLElement) input.focus();
       return;
     }
     setStarting(true);
     setError("");
+    setPhoneError("");
     stopPolling();
     try {
       const { data } = await domainApi.payOrder(order.id, phone.trim());
@@ -183,18 +225,45 @@ export default function OrderPayControl({
         return;
       }
       if (data.status === "failed") {
-        setPhase("failed");
-        setError(data.error || data.message || "The payment was not completed.");
+        const failure = cleanPaymentFailure(
+          data.error || data.message || "The payment was not completed."
+        );
+        const phoneFailure = phoneFailureMessage(failure);
         updatedRef.current?.();
+        if (phoneFailure) {
+          setPhase("idle");
+          setError("");
+          setPhoneError(phoneFailure);
+          focusPhoneInput();
+        } else {
+          setPhase("failed");
+          setError(failure);
+          setPhoneError("");
+        }
         return;
       }
       startPolling(
         data.message || "Payment initiated. Approve the prompt on your phone."
       );
     } catch (err) {
-      setPhase("failed");
-      setError(apiError(err, "The payment could not be started. Please try again."));
+      const parsed = parseApiError(
+        err,
+        "The payment could not be started. Please try again."
+      );
+      const message = cleanPaymentFailure(parsed.message);
+      const phoneFailure =
+        parsed.fieldErrors.phone || phoneFailureMessage(message);
       updatedRef.current?.();
+      if (phoneFailure) {
+        setPhase("idle");
+        setError("");
+        setPhoneError(phoneFailure);
+        focusPhoneInput();
+      } else {
+        setPhase("failed");
+        setError(message);
+        setPhoneError("");
+      }
     } finally {
       setStarting(false);
     }
@@ -232,22 +301,9 @@ export default function OrderPayControl({
 
   if (phase === "success") {
     return (
-      <div
-        style={{
-          padding: "14px 16px",
-          borderRadius: 12,
-          border: "1px solid color-mix(in srgb, var(--success) 40%, var(--border))",
-          background: "color-mix(in srgb, var(--success) 8%, var(--surface-900))",
-          display: "flex",
-          gap: 10,
-          alignItems: "flex-start",
-          fontSize: 14,
-          lineHeight: 1.5,
-        }}
-      >
-        <HugeiconsIcon icon={CheckmarkCircle02Icon} size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-        <span>{message || "Payment confirmed and your domain is ready."}</span>
-      </div>
+      <InlineAlert tone="success" role="status">
+        {message || "Payment confirmed and your domain is ready."}
+      </InlineAlert>
     );
   }
 
@@ -263,22 +319,10 @@ export default function OrderPayControl({
 
   if (phase === "polling") {
     return (
-      <div
-        style={{
-          padding: "14px 16px",
-          borderRadius: 12,
-          border: "1px solid var(--border)",
-          background: "var(--surface-850)",
-          display: "flex",
-          flexDirection: "column",
-          gap: 10,
-        }}
-      >
-        <div style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
-          <HugeiconsIcon icon={Loading03Icon} size={18} className="spin" style={{ flexShrink: 0 }} />
-          <span>{message || "Waiting for approval on your phone."}</span>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
+      <InlineAlert
+        tone="neutral"
+        role="status"
+        action={
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -287,29 +331,32 @@ export default function OrderPayControl({
           >
             {checking ? "Checking…" : "Check now"}
           </button>
-        </div>
-      </div>
+        }
+      >
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 9,
+          }}
+        >
+          <HugeiconsIcon
+            icon={Loading03Icon}
+            size={17}
+            className="spin"
+            style={{ flexShrink: 0 }}
+          />
+          <span>{message || "Waiting for approval on your phone."}</span>
+        </span>
+      </InlineAlert>
     );
   }
 
   if (phase === "unknown") {
     return (
-      <div
-        style={{
-          padding: "14px 16px",
-          borderRadius: 12,
-          border: "1px solid color-mix(in srgb, var(--warning) 40%, var(--border))",
-          background: "color-mix(in srgb, var(--warning) 8%, var(--surface-900))",
-          display: "flex",
-          flexDirection: "column",
-          gap: 10,
-        }}
-      >
-        <div style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5 }}>
-          <HugeiconsIcon icon={AlertCircleIcon} size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>{message}</span>
-        </div>
-        <div>
+      <InlineAlert
+        tone="warning"
+        action={
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -318,54 +365,49 @@ export default function OrderPayControl({
           >
             {checking ? "Checking…" : "Check status"}
           </button>
-        </div>
-      </div>
+        }
+      >
+        {message}
+      </InlineAlert>
     );
   }
 
   if (phase === "failed") {
     return (
-      <div
-        style={{
-          padding: "14px 16px",
-          borderRadius: 12,
-          border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-          background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-          display: "flex",
-          flexDirection: "column",
-          gap: 10,
-        }}
+      <InlineAlert
+        tone="danger"
+        action={
+          <>
+            {!paidAlready && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setPhase("idle");
+                  setError("");
+                  setPhoneError("");
+                  focusPhoneInput();
+                }}
+              >
+                Try another payment
+              </button>
+            )}
+            {canCheck && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={manualCheck}
+                disabled={checking}
+              >
+                <HugeiconsIcon icon={Refresh01Icon} size={14} />
+                {checking ? "Checking…" : "Check status"}
+              </button>
+            )}
+          </>
+        }
       >
-        <div role="alert" style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5 }}>
-          <HugeiconsIcon icon={AlertCircleIcon} size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>{error}</span>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {!paidAlready && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                setPhase("idle");
-                setError("");
-              }}
-            >
-              Try another payment
-            </button>
-          )}
-          {canCheck && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={manualCheck}
-              disabled={checking}
-            >
-              <HugeiconsIcon icon={Refresh01Icon} size={14} />
-              {checking ? "Checking…" : "Check status"}
-            </button>
-          )}
-        </div>
-      </div>
+        {error}
+      </InlineAlert>
     );
   }
 
@@ -376,40 +418,22 @@ export default function OrderPayControl({
 
   if (order.status === "provisioning_failed") {
     return (
-      <div
-        style={{
-          padding: "14px 16px",
-          borderRadius: 12,
-          border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-          background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-          display: "flex",
-          gap: 10,
-          alignItems: "flex-start",
-          fontSize: 14,
-          lineHeight: 1.5,
-        }}
-      >
-        <HugeiconsIcon icon={AlertCircleIcon} size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-        <span>
-          {error || "Payment confirmed, but provisioning needs attention."}
-        </span>
-      </div>
+      <InlineAlert tone="danger">
+        {error || "Payment confirmed, but provisioning needs attention."}
+      </InlineAlert>
     );
   }
 
+  const phoneInputId = `pay-phone-${order.id}`;
+  const phoneErrorId = `${phoneInputId}-error`;
+  const paying = ["paid", "provisioning"].includes(order.status);
+
   return (
-    <form
-      onSubmit={startPayment}
-      style={{ display: "flex", flexDirection: "column", gap: 10 }}
-    >
-      {error && (
-        <p role="alert" style={{ margin: 0, color: "var(--danger-text)", fontSize: 14 }}>
-          {error}
-        </p>
-      )}
-      {["paid", "provisioning"].includes(order.status) ? (
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 14 }}>
-          <span style={{ color: "var(--text-secondary)" }}>
+    <form onSubmit={startPayment} className="dom-pay-form" noValidate>
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+      {paying ? (
+        <div className="dom-pay-wait">
+          <span>
             Payment received. Waiting for the registrar to finish provisioning.
           </span>
           <button
@@ -423,25 +447,27 @@ export default function OrderPayControl({
           </button>
         </div>
       ) : (
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-            <label
-              className="input-label"
-              htmlFor={`pay-phone-${order.id}`}
-              style={{ marginBottom: 4 }}
-            >
+        <div className="dom-pay-row">
+          <div className="dom-pay-phone">
+            <label className="input-label" htmlFor={phoneInputId}>
               Mobile Money number
             </label>
             <input
-              id={`pay-phone-${order.id}`}
-              className="input"
+              id={phoneInputId}
+              className={`input${phoneError ? " input-error" : ""}`}
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                if (phoneError) setPhoneError("");
+              }}
               placeholder="6 70 00 00 00"
               inputMode="tel"
               autoComplete="tel-national"
               disabled={starting}
+              aria-invalid={phoneError ? true : undefined}
+              aria-describedby={phoneError ? phoneErrorId : undefined}
             />
+            <FieldError id={phoneErrorId} message={phoneError} />
           </div>
           <button type="submit" className="btn btn-primary" disabled={starting}>
             {starting ? (
@@ -465,9 +491,9 @@ export default function OrderPayControl({
           )}
         </div>
       )}
-      <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
-        You will receive a Mobile Money approval prompt on your phone. Keep this page
-        open while we confirm the payment.
+      <p className="dom-form-footnote">
+        You will receive a Mobile Money approval prompt on your phone. Keep this
+        page open while we confirm the payment.
       </p>
     </form>
   );

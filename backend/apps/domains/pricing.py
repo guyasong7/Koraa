@@ -163,7 +163,10 @@ def normalize_domain(raw: str) -> str:
     labels = text.split(".")
     for label in labels:
         if not label or len(label) > 63 or not _LABEL_RE.match(label):
-            raise InvalidDomainName(f"{raw!r} is not a valid domain name.")
+            raise InvalidDomainName(
+                "Enter a valid domain name using letters, numbers and hyphens, "
+                "such as mybrand.com."
+            )
     if len(labels[-1]) < 2:
         raise InvalidDomainName("The domain extension is too short.")
     return text
@@ -172,11 +175,15 @@ def normalize_domain(raw: str) -> str:
 def normalize_tld(raw: str) -> str:
     tld = str(raw or "").strip().lower().lstrip(".")
     if not tld or len(tld) > 50 or "." not in tld and not _TLD_RE.match(tld):
-        raise InvalidDomainName(f"{raw!r} is not a valid extension.")
+        raise InvalidDomainName(
+            "Enter a valid domain extension, such as .cm or .com."
+        )
     if "." in tld:
         for part in tld.split("."):
             if not part or not _TLD_RE.match(part):
-                raise InvalidDomainName(f"{raw!r} is not a valid extension.")
+                raise InvalidDomainName(
+                    "Enter a valid domain extension, such as .cm or .com."
+                )
     return tld
 
 

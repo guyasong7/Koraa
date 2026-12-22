@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlertCircleIcon,
   ArrowRight01Icon,
   CheckmarkCircle02Icon,
   Loading03Icon,
@@ -18,6 +17,12 @@ import {
 import { removeDomainFromCart } from "@/lib/domainCart";
 import { toast } from "@/lib/toast";
 import OrderPayControl from "./OrderPayControl";
+import {
+  EmptyState,
+  InlineAlert,
+  LoadingRow,
+  ToneBadge,
+} from "./DomainUi";
 import {
   apiError,
   fmtDate,
@@ -79,157 +84,63 @@ export default function OrdersPanel({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div>
-        <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 700 }}>
-          Domain orders
-        </h2>
-        <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-          Registrations, transfers and renewals you have started. Unpaid orders can be
-          completed here at any time.
-        </p>
+    <div className="dom-stack">
+      <div className="dom-section-head">
+        <div>
+          <h2>Domain orders</h2>
+          <p>
+            Registrations, transfers and renewals you have started. Unpaid
+            orders can be completed here at any time.
+          </p>
+        </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          style={{
-            padding: "12px 14px",
-            borderRadius: 10,
-            border: "1px solid color-mix(in srgb, var(--danger) 40%, var(--border))",
-            background: "color-mix(in srgb, var(--danger) 8%, var(--surface-900))",
-            display: "flex",
-            gap: 10,
-            alignItems: "flex-start",
-            fontSize: 14,
-          }}
-        >
-          <HugeiconsIcon icon={AlertCircleIcon} size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
       {loading ? (
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "center",
-            color: "var(--text-muted)",
-            fontSize: 14,
-            padding: "24px 0",
-          }}
-        >
-          <HugeiconsIcon icon={Loading03Icon} size={17} className="spin" />
-          Loading orders…
-        </div>
+        <LoadingRow>Loading orders…</LoadingRow>
       ) : orders.length === 0 ? (
-        <div
-          style={{
-            padding: "44px 24px",
-            borderRadius: 14,
-            border: "1px dashed var(--border)",
-            textAlign: "center",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <HugeiconsIcon
-            icon={ShoppingCart01Icon}
-            size={34}
-            strokeWidth={1.5}
-            color="var(--text-muted)"
-          />
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>No domain orders yet</h3>
-          <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", maxWidth: 420 }}>
-            Search for a domain or transfer one you already own to get started.
-          </p>
-          {onGoBuy && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ marginTop: 6 }}
-              onClick={onGoBuy}
-            >
-              Buy or transfer a domain
-            </button>
-          )}
-        </div>
+        <EmptyState
+          icon={ShoppingCart01Icon}
+          title="No domain orders yet"
+          description="Search for a domain or transfer one you already own to get started."
+          action={
+            onGoBuy ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onGoBuy}
+              >
+                Buy or transfer a domain
+              </button>
+            ) : undefined
+          }
+        />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="dom-order-list">
           {orders.map((order) => {
             const meta = orderStatusMeta(order.status);
             const retrying = retryingId === order.id;
             return (
-              <div
-                key={order.id}
-                style={{
-                  padding: 18,
-                  borderRadius: 14,
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-900)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 14,
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    gap: 14,
-                    flexWrap: "wrap",
-                  }}
-                >
+              <article key={order.id} className="dom-order-card">
+                <div className="dom-order-card__top">
                   <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <span style={{ fontSize: 16, fontWeight: 700, overflowWrap: "anywhere" }}>
+                    <div className="dom-order-card__title-row">
+                      <span className="dom-order-card__domain">
                         {order.domain}
                       </span>
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          padding: "2px 9px",
-                          borderRadius: 999,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: meta.color,
-                          background: meta.bg,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {meta.label}
-                      </span>
+                      <ToneBadge tone={meta.tone}>{meta.label}</ToneBadge>
                     </div>
-                    <div
-                      style={{
-                        marginTop: 4,
-                        fontSize: 13,
-                        color: "var(--text-muted)",
-                      }}
-                    >
+                    <div className="dom-order-card__meta">
                       {kindLabel(order.kind)} · {order.years} year
                       {order.years === 1 ? "" : "s"} · Created{" "}
                       {fmtDate(order.created_at)}
                     </div>
                   </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontSize: 17, fontWeight: 700 }}>
-                      {fmtXaf(order.amount, order.currency)}
-                    </div>
+                  <div className="dom-order-card__amount">
+                    {fmtXaf(order.amount, order.currency)}
                     {order.completed_at && (
-                      <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                      <div className="dom-order-card__time">
                         Completed {fmtDateTime(order.completed_at)}
                       </div>
                     )}
@@ -237,48 +148,12 @@ export default function OrdersPanel({
                 </div>
 
                 {order.error_message && order.status !== "failed" && (
-                  <div
-                    role="alert"
-                    style={{
-                      padding: "10px 12px",
-                      borderRadius: 10,
-                      border: "1px solid color-mix(in srgb, var(--danger) 35%, var(--border))",
-                      background: "color-mix(in srgb, var(--danger) 7%, var(--surface-850))",
-                      display: "flex",
-                      gap: 9,
-                      alignItems: "flex-start",
-                      fontSize: 13,
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    <HugeiconsIcon
-                      icon={AlertCircleIcon}
-                      size={16}
-                      style={{ flexShrink: 0, marginTop: 2 }}
-                    />
-                    <span>{order.error_message}</span>
-                  </div>
+                  <InlineAlert tone="danger">{order.error_message}</InlineAlert>
                 )}
 
                 {order.status === "completed" ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 10,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 6,
-                        fontSize: 13,
-                        color: "var(--success-text)",
-                        fontWeight: 600,
-                      }}
-                    >
+                  <div className="dom-order-card__status-row">
+                    <span className="dom-order-done">
                       <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} />
                       Order complete
                     </span>
@@ -294,14 +169,7 @@ export default function OrdersPanel({
                     )}
                   </div>
                 ) : order.status === "provisioning_failed" ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: 10,
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                    }}
-                  >
+                  <div className="dom-order-card__status-row">
                     {order.can_retry ? (
                       <button
                         type="button"
@@ -317,8 +185,9 @@ export default function OrdersPanel({
                         {retrying ? "Retrying…" : "Retry provisioning"}
                       </button>
                     ) : (
-                      <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                        This order needs a support review before it can be retried.
+                      <span className="dom-order-card__meta">
+                        This order needs a support review before it can be
+                        retried.
                       </span>
                     )}
                     {order.registered_domain && onOpenDomain && (
@@ -332,12 +201,7 @@ export default function OrdersPanel({
                     )}
                   </div>
                 ) : (
-                  <div
-                    style={{
-                      paddingTop: 14,
-                      borderTop: "1px solid var(--border)",
-                    }}
-                  >
+                  <div className="dom-order-card__footer">
                     <OrderPayControl
                       order={order}
                       defaultPhone={defaultPhone}
@@ -346,7 +210,7 @@ export default function OrdersPanel({
                     />
                   </div>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>

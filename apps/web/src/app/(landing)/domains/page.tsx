@@ -34,6 +34,7 @@ import {
   stashTransferAuthCode,
   type DomainCartItem,
 } from "@/lib/domainCart";
+import { apiErrorMessage } from "@/lib/domainErrors";
 
 const FALLBACK_TLDS = ["cm", "com", "net", "org", "africa", "shop", "store"];
 const POPULAR_ORDER = ["cm", "com", "africa", "shop", "store", "net", "org", "co", "io"];
@@ -62,16 +63,7 @@ function fmt(amount: number | null | undefined, currency = "XAF"): string {
 }
 
 function apiError(err: any, fallback: string): string {
-  const data = err?.response?.data;
-  if (typeof data?.detail === "string" && data.detail) return data.detail;
-  if (typeof data?.error === "string" && data.error) return data.error;
-  if (typeof data === "string" && data) return data;
-  if (data && typeof data === "object") {
-    const first = Object.values(data).flat().find((v) => typeof v === "string");
-    if (typeof first === "string" && first) return first;
-  }
-  if (err?.message && !String(err.message).startsWith("Request failed")) return err.message;
-  return fallback;
+  return apiErrorMessage(err, fallback);
 }
 
 function sortTlds(rows: DomainPriceRow[]): DomainPriceRow[] {
