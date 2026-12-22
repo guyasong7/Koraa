@@ -488,6 +488,41 @@ class TestPaymentInitiation:
         assert "Insufficient balance" in txn.metadata["error"]
         assert DomainActivity.objects.filter(action="order.payment_rejected").exists()
 
+    def test_retry_after_failed_charge_creates_new_transaction(
+        self, user, monkeypatch, db
+    ):
+        order = make_order(user)
+
+        def reject(**kwargs):
+            raise fapshi.FapshiRejected("Insufficient balance")
+
+        monkeypatch.setattr(fapshi, "direct_pay", reject)
+        with pytest.raises(payments.DomainPaymentError):
+            payments.initiate_order_payment(order.id, user, "670000000")
+
+        first = DomainOrder.objects.get(pk=order.pk).payment_transaction
+        assert first.fapshi_trans_id == ""
+        assert first.status == "failed"
+
+        calls = []
+
+        def accept(**kwargs):
+            calls.append(kwargs)
+            return "tx-retry"
+
+        monkeypatch.setattr(fapshi, "direct_pay", accept)
+        payload = payments.initiate_order_payment(order.id, user, "670000000")
+
+        assert payload["transaction_id"] == "tx-retry"
+        assert len(calls) == 1
+        order.refresh_from_db()
+        assert order.status == DomainOrder.Status.AWAITING_PAYMENT
+        assert order.payment_transaction_id != first.id
+        assert order.payment_transaction.fapshi_trans_id == "tx-retry"
+        first.refresh_from_db()
+        assert first.status == "failed"
+        assert first.fapshi_trans_id == ""
+
     def test_initiate_rejection_hides_raw_gateway_payload(self, user, monkeypatch, db):
         order = make_order(user)
 
