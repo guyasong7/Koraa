@@ -973,6 +973,7 @@ function IdentityTab() {
 }
 
 function DomainTab() {
+  const router = useRouter();
   const [domainSearch, setDomainSearch] = useState("");
   const [customDomain, setCustomDomain] = useState("");
   const [connectedDomain, setConnectedDomain] = useState<string | null>(null);
@@ -1022,8 +1023,11 @@ function DomainTab() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!domainSearch) return;
-    toast.success(`Domain ${domainSearch} is available! Proceed to checkout.`);
+    const query = domainSearch.trim();
+    if (!query) return;
+    router.push(
+      `/dashboard/domains?tab=buy&q=${encodeURIComponent(query)}`
+    );
   };
 
   const handlePlug = async (e: React.FormEvent) => {

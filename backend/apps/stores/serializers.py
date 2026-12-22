@@ -128,14 +128,17 @@ class StoreDetailSerializer(
             "theme", "theme_config",
             "currency", "country", "language",
             "email", "phone", "whatsapp", "instagram", "facebook",
-            "custom_domain", "domain_verified",
+            "custom_domain", "domain_verified", "domain_expires_at",
             "status", "is_live", "published_at",
             "seo_title", "seo_description",
             "storefront_url", "created_at", "updated_at",
             "is_owner", "access_role", "shared_by",
             "template_applied", "template_applied_name", "template_applied_slug",
         ]
-        read_only_fields = ["id", "slug", "domain_verified", "published_at", "created_at", "updated_at"]
+        read_only_fields = [
+            "id", "slug", "domain_verified", "domain_expires_at",
+            "published_at", "created_at", "updated_at",
+        ]
 
 
 class StoreCreateSerializer(serializers.ModelSerializer):
@@ -221,7 +224,17 @@ class StoreUpdateSerializer(serializers.ModelSerializer):
     and a plain ModelSerializer field would let a client replace the whole thing
     with anything at all. It has its own endpoint, which validates key by key
     against ``apps.stores.site_settings``.
+
+    ``custom_domain`` goes through ``apps.domains.services`` rather than being
+    assigned directly: connecting creates the verified ``StoreDomain`` mapping
+    (which is what storefront resolution actually reads) and carries over the
+    expiry date of a domain purchased on Koraa. Sending an empty string or null
+    disconnects the current custom domain.
     """
+
+    custom_domain = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=255
+    )
 
     class Meta:
         model = Store
@@ -231,8 +244,49 @@ class StoreUpdateSerializer(serializers.ModelSerializer):
             "theme", "theme_config",
             "currency", "country", "language",
             "email", "phone", "whatsapp", "instagram", "facebook",
+            "custom_domain",
             "seo_title", "seo_description",
         ]
+
+    def validate_custom_domain(self, value):
+        if value in (None, ""):
+            return ""
+        from apps.domains import services as domain_services
+
+        try:
+            return domain_services.normalize_domain(value)
+        except domain_services.DomainServiceError as exc:
+            raise serializers.ValidationError(exc.message) from exc
+
+    def update(self, instance, validated_data):
+        custom_domain = validated_data.pop("custom_domain", serializers.empty)
+        user = getattr(self.context.get("request"), "user", None)
+
+        if custom_domain is serializers.empty:
+            return super().update(instance, validated_data)
+
+        from apps.domains import services as domain_services
+
+        try:
+            if custom_domain in (None, ""):
+                if instance.custom_domain:
+                    domain_services.disconnect_domain_from_store(instance, user=user)
+                instance = super().update(instance, validated_data)
+            else:
+                if (
+                    instance.custom_domain
+                    and instance.custom_domain.lower() != custom_domain
+                ):
+                    domain_services.disconnect_domain_from_store(instance, user=user)
+                instance = super().update(instance, validated_data)
+                domain_services.connect_domain_to_store(
+                    instance, custom_domain, user
+                )
+        except domain_services.DomainServiceError as exc:
+            raise serializers.ValidationError(
+                {"custom_domain": exc.message}
+            ) from exc
+        return instance
 
 
 class StoreSiteSettingsSerializer(serializers.Serializer):

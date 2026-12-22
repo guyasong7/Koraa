@@ -242,7 +242,11 @@ class InitiatePaymentView(APIView):
         """
         tx = (
             PaymentTransaction.objects.select_related("subscription")
-            .filter(user=user, settled_at__isnull=True)
+            .filter(
+                user=user,
+                subscription__isnull=False,
+                settled_at__isnull=True,
+            )
             .exclude(fapshi_trans_id="")
             .order_by("-created_at")
             .first()
@@ -372,6 +376,12 @@ class PaymentCallbackView(APIView):
         except PaymentTransaction.DoesNotExist:
             return Response({"error": "Transaction not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        if (tx.metadata or {}).get("domain_order_id"):
+            return Response(
+                {"error": "This transaction belongs to a domain order."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         result = self._current_state(tx)
         settled, payment_status = self._POLLING_STATE[result]
 
@@ -453,6 +463,15 @@ class FapshiWebhookView(APIView):
             .first()
         )
         if tx is not None:
+            if (tx.metadata or {}).get("domain_order_id"):
+                # Domain orders live in their own app; this endpoint is the
+                # shared Fapshi URL, so route the hint to the domain handler
+                # before subscription settlement ever sees the row.
+                from apps.domains import payments as domain_payments
+
+                outcome = domain_payments.handle_domain_transaction(tx, trans_id)
+                logger.info("Fapshi webhook processed domain transaction %s: %s", trans_id, outcome)
+                return Response(outcome if isinstance(outcome, dict) else {"status": outcome})
             result = settlement.settle_transaction(tx)
             logger.info("Fapshi webhook settled subscription %s as %s", trans_id, result)
             return Response({"status": result})

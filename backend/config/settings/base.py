@@ -462,6 +462,25 @@ CELERY_BEAT_SCHEDULE = {
         "task": "payments.reconcile_pending",
         "schedule": crontab(minute="12,42"),
     },
+    #: Domain order payment backstop. Same contract as the other Fapshi sweeps:
+    #: ask the gateway about orders stuck pending, settle what it confirms and
+    #: hand the order to Camoo provisioning. Offset from both sweeps above.
+    "reconcile-domain-payments": {
+        "task": "domains.reconcile_payments",
+        "schedule": crontab(minute="17,47"),
+    },
+    #: Paid domain orders whose Camoo provisioning failed transiently or was
+    #: interrupted by a deploy. Retries are guarded by ``provisioned_at`` and
+    #: verified against the registrar's domain list before an ambiguous write.
+    "reconcile-domain-provisioning": {
+        "task": "domains.reconcile_provisioning",
+        "schedule": crontab(minute="3,18,33,48"),
+    },
+    #: Refresh the cached reseller price list daily, off-peak.
+    "sync-domain-prices": {
+        "task": "domains.sync_prices",
+        "schedule": crontab(hour=3, minute=30),
+    },
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -527,6 +546,33 @@ CAMOO_API_KEY    = env("CAMOO_API_KEY",    default="")
 CAMOO_API_SECRET = env("CAMOO_API_SECRET", default="")
 # Alphanumeric sender ID shown to the recipient (max 11 chars).
 CAMOO_SENDER_ID  = env("CAMOO_SENDER_ID",  default="Koraa")
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Camoo Hosting — Domain Reselling
+#
+# Koraa acts as a Camoo Hosting reseller: customers search, buy and manage
+# domains in the dashboard, Fapshi collects mobile money, and Camoo provisions
+# registration/transfer/renewal plus DNS, DNSSEC, nameservers and WHOIS privacy.
+# Credentials are env-only. CAMOO_HOSTING_PASSWORD falls back to
+# CAMOO_HOSTING_API_SECRET for deployments that store the API secret alone.
+# ──────────────────────────────────────────────────────────────────────────────
+CAMOO_HOSTING_API_URL = env(
+    "CAMOO_HOSTING_API_URL", default="https://api.camoo.hosting/v1"
+)
+CAMOO_HOSTING_EMAIL = env("CAMOO_HOSTING_EMAIL", default="")
+CAMOO_HOSTING_PASSWORD = env("CAMOO_HOSTING_PASSWORD", default="")
+CAMOO_HOSTING_API_SECRET = env("CAMOO_HOSTING_API_SECRET", default="")
+CAMOO_HOSTING_TIMEOUT = env.float("CAMOO_HOSTING_TIMEOUT", default=20)
+CAMOO_HOSTING_DEFAULT_NAMESERVERS = env(
+    "CAMOO_HOSTING_DEFAULT_NAMESERVERS",
+    default="ns1.camoogroup.com,ns2.camoogroup.com",
+)
+CAMOO_HOSTING_DEFAULT_TLDS = env(
+    "CAMOO_HOSTING_DEFAULT_TLDS",
+    default="cm,com,net,org,africa,shop,store,co,io,info,biz,site,pro,host",
+)
+#: Percentage added to Camoo's reseller cost to produce the public price.
+CAMOO_HOSTING_MARKUP_PERCENT = env.float("CAMOO_HOSTING_MARKUP_PERCENT", default=20)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Jazzmin Admin Theme

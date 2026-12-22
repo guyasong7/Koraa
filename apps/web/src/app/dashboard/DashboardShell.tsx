@@ -57,6 +57,7 @@ const NAV = [
   { label: "Overview",   href: "/dashboard",            icon: DashboardSquare01Icon },
   { label: "Stores",     href: "/dashboard/stores",     icon: Store01Icon },
   { label: "Products",   href: "/dashboard/products",   icon: Package01Icon },
+  { label: "Domains",    href: "/dashboard/domains",    icon: GlobalIcon },
   { label: "Orders",     href: "/dashboard/orders",     icon: ShoppingCart01Icon },
   { label: "Customers",  href: "/dashboard/customers",  icon: UserMultipleIcon },
   { label: "Analytics",  href: "/dashboard/analytics",  icon: ChartColumnIcon },

@@ -1632,3 +1632,347 @@ export const templateApi = {
       template_id: templateId,
     }),
 };
+
+// ─── Domains (registrar reselling) ──────────────────────────────────────────
+
+export interface DomainPriceRow {
+  tld: string;
+  domain_suffix: string;
+  price: number;
+  register_price: number;
+  renew_price: number;
+  transfer_price: number;
+  currency: string;
+  hidden: boolean;
+}
+
+export interface DomainPriceList {
+  currency: string;
+  markup_percent: string;
+  stale: boolean;
+  tlds: DomainPriceRow[];
+}
+
+export interface DomainAvailabilityRow {
+  domain: string;
+  label: string;
+  tld: string;
+  available: boolean;
+  status: "available" | "taken";
+  antic: boolean;
+  promo: unknown[];
+  price: number | null;
+  register_price: number | null;
+  renew_price: number | null;
+  transfer_price: number | null;
+  currency: string;
+}
+
+export interface DomainAvailabilityResult {
+  query: string;
+  tlds: string[];
+  currency: string;
+  results: DomainAvailabilityRow[];
+}
+
+export interface DomainTransferCheck {
+  domain: string;
+  transferable: boolean;
+  status: unknown;
+  message: string;
+}
+
+export interface DomainContact {
+  id: number;
+  is_default: boolean;
+  name: string;
+  company: string;
+  email: string;
+  address_1: string;
+  address_2: string;
+  address_3: string;
+  city: string;
+  state: string;
+  ccode: string;
+  zipcode: string;
+  phone_cc: string;
+  phone: string;
+  fax_cc: string;
+  fax: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DomainContactPayload {
+  is_default?: boolean;
+  name: string;
+  company?: string;
+  email: string;
+  address_1: string;
+  address_2?: string;
+  address_3?: string;
+  city: string;
+  state: string;
+  ccode?: string;
+  zipcode?: string;
+  phone_cc?: string;
+  phone: string;
+  fax_cc?: string;
+  fax?: string;
+}
+
+export type DomainOrderKind = "register" | "transfer" | "renew";
+
+export type DomainOrderStatus =
+  | "pending"
+  | "awaiting_payment"
+  | "paid"
+  | "provisioning"
+  | "completed"
+  | "failed"
+  | "provisioning_failed";
+
+export interface DomainOrder {
+  id: string;
+  kind: DomainOrderKind;
+  domain: string;
+  tld: string;
+  years: number;
+  status: DomainOrderStatus;
+  amount: string;
+  currency: string;
+  nameservers: string[];
+  auto_renew: boolean;
+  error_message: string;
+  store: string | null;
+  registered_domain: string | null;
+  contact: number | null;
+  transaction_id: string | null;
+  provisioned_at: string | null;
+  completed_at: string | null;
+  provisioning_attempts: number;
+  can_retry: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DomainOrderCreateData {
+  kind: DomainOrderKind;
+  domain: string;
+  years?: number;
+  contact_id?: number | null;
+  nameservers?: string[] | string;
+  auto_renew?: boolean;
+  auth_code?: string;
+  store_id?: string | null;
+  connect_to_store?: boolean;
+  registered_domain_id?: string | null;
+}
+
+export interface DomainPayResult {
+  order_id: string;
+  domain: string;
+  kind: DomainOrderKind;
+  years: number;
+  status: DomainOrderStatus;
+  amount: number;
+  currency: string;
+  transaction_id: string | null;
+  external_id: string | null;
+  payment_status: string | null;
+  settled: boolean;
+  provisioned: boolean;
+  registered_domain_id: string | null;
+  unavailable: boolean;
+  reused: boolean;
+  message: string;
+  error: string | null;
+}
+
+export interface RegisteredDomain {
+  id: string;
+  domain: string;
+  tld: string;
+  status: "active" | "pending" | "transferring" | "suspended" | "expired" | "cancelled";
+  registered_at: string | null;
+  expires_at: string | null;
+  auto_renew: boolean;
+  theft_protection: boolean;
+  whois_privacy: boolean;
+  nameservers: string[];
+  dns_activated: boolean;
+  dns_zone_id: string;
+  store: string | null;
+  store_name: string | null;
+  contact: number | null;
+  last_synced_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DomainDnsRecord {
+  id: string;
+  type: string;
+  host: string;
+  value: string;
+  ttl: number;
+  priority: number | null;
+  port: number | null;
+  weight: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DomainDnsRecordCreate {
+  type: string;
+  host?: string;
+  value: string;
+  ttl?: number;
+  priority?: number | null;
+  port?: number | null;
+  weight?: number | null;
+}
+
+export interface DomainDnsState {
+  activated: boolean;
+  zone_id: string | null;
+  records: DomainDnsRecord[];
+}
+
+export interface DomainDnssecState {
+  list: Record<string, unknown>;
+  status: Record<string, unknown>;
+}
+
+export interface DomainActivity {
+  id: number;
+  action: string;
+  success: boolean;
+  message: string;
+  detail: Record<string, unknown>;
+  domain: string | null;
+  order: string | null;
+  created_at: string;
+}
+
+export interface DomainContactUpdateData {
+  contact_id?: number | null;
+  name?: string;
+  company?: string;
+  email?: string;
+  address_1?: string;
+  address_2?: string;
+  address_3?: string;
+  city?: string;
+  state?: string;
+  ccode?: string;
+  zipcode?: string;
+  phone_cc?: string;
+  phone?: string;
+  fax_cc?: string;
+  fax?: string;
+}
+
+export interface DomainWhoisResult {
+  domain: string;
+  whois: unknown;
+}
+
+export const domainApi = {
+  // Public (no auth interceptor — a 401 here should surface, not redirect).
+  prices: () => publicApi.get<DomainPriceList>("/domains/prices/"),
+  availability: (domain: string, tlds?: string[]) =>
+    publicApi.get<DomainAvailabilityResult>("/domains/availability/", {
+      params: {
+        domain,
+        ...(tlds && tlds.length ? { tlds: tlds.join(",") } : {}),
+      },
+    }),
+  validateTransfer: (domain: string) =>
+    publicApi.post<DomainTransferCheck>("/domains/transfer/validate/", { domain }),
+  whois: (domain: string) =>
+    publicApi.get<DomainWhoisResult>("/domains/whois/", { params: { domain } }),
+
+  // Registrant contacts
+  contacts: () => api.get<DomainContact[]>("/domains/contact/"),
+  createContact: (data: DomainContactPayload) =>
+    api.post<DomainContact>("/domains/contact/", data),
+  updateContact: (id: number, data: Partial<DomainContactPayload>) =>
+    api.patch<DomainContact>(`/domains/contact/${id}/`, data),
+  deleteContact: (id: number) => api.delete(`/domains/contact/${id}/`),
+
+  // Orders
+  orders: (params?: { kind?: DomainOrderKind; status?: DomainOrderStatus }) =>
+    api.get<DomainOrder[]>("/domains/orders/", { params }),
+  createOrder: (data: DomainOrderCreateData) =>
+    api.post<DomainOrder>("/domains/orders/", data),
+  order: (id: string) => api.get<DomainOrder>(`/domains/orders/${id}/`),
+  payOrder: (id: string, phone: string) =>
+    api.post<DomainPayResult>(`/domains/orders/${id}/pay/`, { phone }),
+  verifyOrder: (id: string) =>
+    api.get<DomainPayResult>(`/domains/orders/${id}/verify/`),
+  retryOrder: (id: string) => api.post<DomainOrder>(`/domains/orders/${id}/retry/`),
+
+  // Owned domains
+  list: (refresh = false) =>
+    api.get<RegisteredDomain[]>("/domains/", {
+      params: refresh ? { refresh: "1" } : undefined,
+    }),
+  get: (id: string, refresh = false) =>
+    api.get<RegisteredDomain>(`/domains/${id}/`, {
+      params: refresh ? { refresh: "1" } : undefined,
+    }),
+  refresh: (id: string) =>
+    api.post<RegisteredDomain>(`/domains/${id}/refresh/`),
+  renew: (id: string, data: { years?: number; contact_id?: number | null } = {}) =>
+    api.post<DomainOrder>(`/domains/${id}/renew/`, data),
+  setAutoRenew: (id: string, enabled: boolean) =>
+    api.post<RegisteredDomain>(`/domains/${id}/auto-renew/`, { enabled }),
+  setNameservers: (id: string, nameservers: string[]) =>
+    api.put<RegisteredDomain>(`/domains/${id}/nameservers/`, { nameservers }),
+  setTheftProtection: (id: string, enabled: boolean) =>
+    api.post<RegisteredDomain>(`/domains/${id}/theft-protection/`, { enabled }),
+  setWhoisPrivacy: (id: string, enabled: boolean) =>
+    api.post<RegisteredDomain>(`/domains/${id}/whois-privacy/`, { enabled }),
+  suspend: (id: string) =>
+    api.post<RegisteredDomain>(`/domains/${id}/suspend/`),
+  unsuspend: (id: string) =>
+    api.post<RegisteredDomain>(`/domains/${id}/unsuspend/`),
+  resendVerification: (id: string) =>
+    api.post<{ detail: string; result: unknown }>(
+      `/domains/${id}/resend-verification/`
+    ),
+  updateDomainContact: (id: string, data: DomainContactUpdateData) =>
+    api.patch<RegisteredDomain>(`/domains/${id}/contact/`, data),
+  dnssec: (id: string) => api.get<DomainDnssecState>(`/domains/${id}/dnssec/`),
+  dnssecAction: (
+    id: string,
+    data: {
+      action: "generate" | "apply" | "add" | "delete";
+      key_tag?: number;
+      algorithm?: number;
+      digest_type?: number;
+      digest?: string;
+      ds_id?: number;
+    }
+  ) => api.post<Record<string, unknown>>(`/domains/${id}/dnssec/`, data),
+  dns: (id: string) => api.get<DomainDnsState>(`/domains/${id}/dns/`),
+  activateDns: (id: string) =>
+    api.post<{ activated: boolean; zone_id: string }>(`/domains/${id}/dns/`, {
+      action: "activate",
+    }),
+  addDnsRecord: (id: string, data: DomainDnsRecordCreate) =>
+    api.post<DomainDnsRecord>(`/domains/${id}/dns/`, data),
+  deleteDnsRecord: (id: string, recordId: string) =>
+    api.delete(`/domains/${id}/dns/${recordId}/`),
+  connectToStore: (id: string, storeId: string) =>
+    api.post<{
+      detail: string;
+      domain: string;
+      store: string;
+      storefront_url: string;
+    }>(`/domains/${id}/connect-to-store/`, { store_id: storeId }),
+  activity: (id: string) =>
+    api.get<DomainActivity[]>(`/domains/${id}/activity/`),
+  accountActivity: () => api.get<DomainActivity[]>("/domains/activity/"),
+};

@@ -93,6 +93,7 @@ def pending_transactions(
     cutoff = timezone.now() - timedelta(minutes=older_than_minutes)
     return (
         PaymentTransaction.objects.filter(
+            subscription__isnull=False,
             settled_at__isnull=True,
             created_at__lte=cutoff,
         )

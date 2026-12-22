@@ -17,6 +17,7 @@ import {
   tookGoogleRedirect,
 } from "@/lib/firebase";
 import { socialAuthErrorMessage } from "@/lib/socialAuthError";
+import { consumeDomainCheckoutResume } from "@/lib/domainCart";
 import { useAuthStore } from "@/stores/auth";
 
 /**
@@ -90,9 +91,13 @@ export function useGoogleAuth({ referralCode }: UseGoogleAuthOptions = {}) {
           .getState()
           .socialLogin("google", idToken, undefined, referralCode || undefined);
         const user = useAuthStore.getState().user;
+        const resumeDomainCheckout = consumeDomainCheckoutResume();
         if (user && !user.has_merchant) {
           toast.success("Account connected! Let's set up your store.");
           router.push("/auth/onboarding");
+        } else if (resumeDomainCheckout) {
+          toast.success("Welcome back! Continue your domain checkout.");
+          router.push("/dashboard/domains?checkout=1");
         } else {
           toast.success("Welcome back!");
           router.push("/dashboard");

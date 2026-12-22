@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
 import { toast } from "@/lib/toast";
 import { signInWithEmail } from "@/lib/firebase";
+import { consumeDomainCheckoutResume } from "@/lib/domainCart";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -67,9 +68,13 @@ export default function LoginPage() {
       await socialLogin("firebase", idToken);
 
       const user = useAuthStore.getState().user;
+      const resumeDomainCheckout = consumeDomainCheckoutResume();
       if (user && !user.has_merchant) {
         toast.success("Welcome! Let's set up your store.");
         router.push("/auth/onboarding");
+      } else if (resumeDomainCheckout) {
+        toast.success("Welcome back! Continue your domain checkout.");
+        router.push("/dashboard/domains?checkout=1");
       } else {
         toast.success("Welcome back!");
         router.push("/dashboard");
