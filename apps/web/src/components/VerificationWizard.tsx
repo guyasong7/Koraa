@@ -10,6 +10,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { merchantApi } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { toast } from "@/lib/toast";
 
 type Step = "intro" | "doc_front" | "doc_back" | "selfie" | "processing" | "result";
@@ -1238,20 +1239,15 @@ export default function VerificationWizard({ onComplete, onClose, fullPage = fal
       setResult(res.data);
       setStep("result");
       onComplete(res.data);
-    } catch (err: any) {
-      const status = err?.response?.status;
-      let msg = err?.response?.data?.error || err?.response?.data?.detail;
-      if (!msg) {
-        if (status === 413) {
-          msg = "Your photos are too large to upload. Please choose smaller images and try again.";
-        } else if (!err?.response && (err?.code === "ERR_NETWORK" || /network error/i.test(err?.message || ""))) {
-          msg = "We couldn't reach Koraa while uploading your documents. Check your internet connection and try again.";
-        } else if (status && status >= 500) {
-          msg = "Our servers are having trouble right now. Please try again in a moment.";
-        } else {
-          msg = err?.message || "Could not submit your documents. Please try again.";
-        }
-      }
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const fallback =
+        status === 413
+          ? "Your photos are too large to upload. Please choose smaller images and try again."
+          : status && status >= 500
+            ? "Our servers are having trouble right now. Please try again in a moment."
+            : "Could not submit your documents. Please try again.";
+      const msg = apiErrorMessage(err, fallback);
       setResult({ status: "Error", message: msg });
       setError(msg);
       setStep("result");

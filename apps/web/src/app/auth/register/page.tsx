@@ -5,6 +5,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
 import { authApi } from "@/lib/api";
+import { parseApiError } from "@/lib/apiErrors";
 import KoraaLogo from "@/components/KoraaLogo";
 import { MtnLogo } from "@/components/RailLogos";
 import { toast } from "@/lib/toast";
@@ -88,15 +89,11 @@ function RegisterContent() {
       } else if (err.code === "auth/weak-password") {
         setErrors({ password: "Password should be at least 6 characters." });
       } else {
-        const data = err?.response?.data;
-        if (data && typeof data === "object") {
-          const fieldErrors: Record<string, string> = {};
-          Object.entries(data).forEach(([key, val]) => {
-            fieldErrors[key] = Array.isArray(val) ? val[0] : String(val);
-          });
-          setErrors(fieldErrors);
+        const parsed = parseApiError(err, "Something went wrong. Please try again.");
+        if (Object.keys(parsed.fieldErrors).length > 0) {
+          setErrors(parsed.fieldErrors);
         } else {
-          toast.error(err.message || "Something went wrong. Please try again.");
+          toast.error(parsed.message);
         }
       }
     } finally {

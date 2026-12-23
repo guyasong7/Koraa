@@ -22,7 +22,8 @@ import {
 } from "@/lib/api";
 import { useIsSignedIn } from "@/hooks/useIsSignedIn";
 import { toast } from "@/lib/toast";
-import { apiErrorMessage, previewUrlFor } from "./templateUtils";
+import { apiErrorMessage } from "@/lib/apiErrors";
+import { previewUrlFor } from "./templateUtils";
 
 interface Props {
   template: TemplateDetail;
@@ -101,7 +102,7 @@ export default function TemplateApplyPanel({
       const data = err?.response?.data;
       if (status === 402 && data) {
         setGate(data as PaymentGate);
-        setError(data.detail || "You must purchase this template before applying it.");
+        setError(apiErrorMessage(err, "You must purchase this template before applying it."));
       } else {
         setError(apiErrorMessage(err, "Could not apply this template. Please try again."));
       }

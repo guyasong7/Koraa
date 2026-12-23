@@ -31,7 +31,7 @@ export default function RevenueChart({
   currency: string | null;
 }) {
   return (
-    <div style={{ height: 260, width: "100%" }}>
+    <div style={{ height: 260, width: "100%", minWidth: 0 }}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
           <defs>

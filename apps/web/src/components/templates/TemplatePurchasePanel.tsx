@@ -14,8 +14,8 @@ import {
 import { templateApi, type TemplateDetail } from "@/lib/api";
 import { useIsSignedIn } from "@/hooks/useIsSignedIn";
 import { toast } from "@/lib/toast";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import {
-  apiErrorMessage,
   formatBytes,
   formatTemplatePrice,
   shortHash,
@@ -176,7 +176,7 @@ export default function TemplatePurchasePanel({
         template.slug,
         storeId ? { store_id: storeId } : {}
       );
-      toast.success(data.detail || "Template added to your library.");
+      toast.success("Template added to your library.");
       onChangedRef.current?.();
     } catch (err) {
       setError(apiErrorMessage(err, "Could not add this template to your library."));

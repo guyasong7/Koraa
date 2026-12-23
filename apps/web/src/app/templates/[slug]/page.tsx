@@ -675,7 +675,7 @@ export default function TemplateDetailPage() {
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))",
                         gap: 10,
                       }}
                     >
@@ -758,7 +758,7 @@ export default function TemplateDetailPage() {
                   padding: 0,
                   margin: 0,
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
                   gap: 10,
                 }}
               >

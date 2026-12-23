@@ -2,10 +2,10 @@ import type { DomainOrderStatus, RegisteredDomain } from "@/lib/api";
 import {
   apiErrorMessage,
   parseApiError,
-} from "@/lib/domainErrors";
+} from "@/lib/apiErrors";
 
 export { parseApiError };
-export type { ParsedApiError } from "@/lib/domainErrors";
+export type { ParsedApiError } from "@/lib/apiErrors";
 
 export type StatusTone = "success" | "warning" | "danger" | "neutral" | "brand";
 

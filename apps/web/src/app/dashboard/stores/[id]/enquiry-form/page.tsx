@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
+import { apiErrorMessage } from "@/lib/apiErrors";
 
 import { storefrontApi, storeApi, type ServiceFormConfig, type ServiceFormFieldType } from "@/lib/api";
 import type { ServiceFormField } from "@/types/storefront";
@@ -211,22 +212,10 @@ export default function EnquiryFormBuilderPage() {
       toast.success("Form saved.");
       await queryClient.invalidateQueries({ queryKey: ["service-form", id] });
     },
-    onError: (err: any) => {
-      const data = err?.response?.data;
-      // The backend reports field-list problems under `fields`, and they are
-      // the ones a merchant can actually act on ("include an email field").
-      const first =
-        data?.fields?.[0] ??
-        data?.notify_emails?.[0] ??
-        data?.detail ??
-        Object.values(data ?? {})[0];
-      toast.error(
-        typeof first === "string"
-          ? first
-          : Array.isArray(first)
-            ? String(first[0])
-            : "Could not save the form.",
-      );
+    onError: (err: unknown) => {
+      // The backend reports field-list problems under `fields`, and the safe
+      // mapper turns those into copy a merchant can actually act on.
+      toast.error(apiErrorMessage(err, "Could not save the form."));
     },
   });
 
@@ -387,7 +376,8 @@ export default function EnquiryFormBuilderPage() {
                         type="button"
                         onClick={() => setOpenField(open ? null : field.key)}
                         style={{
-                          flex: 1, display: "flex", alignItems: "center", gap: 8,
+                          flex: 1, minWidth: 0, display: "flex", alignItems: "center",
+                          flexWrap: "wrap", gap: 8,
                           background: "none", border: "none", cursor: "pointer",
                           textAlign: "left", padding: 0, color: "var(--text-primary)",
                         }}
@@ -582,6 +572,9 @@ export default function EnquiryFormBuilderPage() {
           border: 1px solid var(--border);
           width: 26px;
           height: 26px;
+          min-width: 26px;
+          flex-shrink: 0;
+          padding: 0;
           display: flex;
           align-items: center;
           justify-content: center;

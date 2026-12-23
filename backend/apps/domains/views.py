@@ -43,6 +43,41 @@ from .serializers import (
 
 logger = logging.getLogger(__name__)
 
+_PROVIDER_ERROR_KEYS = {
+    "error", "errors", "err", "code", "error_code", "status_code",
+    "message", "detail", "reason", "traceback", "exception",
+}
+
+
+def _public_provider_payload(value, *, _depth: int = 0):
+    """Return registrar data safe to hand to a browser.
+
+    WHOIS and DNSSEC responses pass through provider-shaped dictionaries. We
+    keep the public record fields but drop error/meta keys (raw gateway error
+    messages and internal codes) and any multiline or oversized provider text.
+    """
+    if _depth > 8:
+        return None
+    if isinstance(value, dict):
+        return {
+            str(key): _public_provider_payload(item, _depth=_depth + 1)
+            for key, item in value.items()
+            if str(key).strip().lower() not in _PROVIDER_ERROR_KEYS
+        }
+    if isinstance(value, (list, tuple)):
+        return [
+            _public_provider_payload(item, _depth=_depth + 1)
+            for item in value[:200]
+        ]
+    if isinstance(value, str):
+        text = value.strip()
+        if len(text) > 500 or "\n" in text or "\r" in text:
+            return ""
+        return text
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)[:200]
+
 
 class DomainAPIView(APIView):
     """Maps domain/registrar exceptions onto consistent HTTP responses."""
@@ -66,8 +101,12 @@ class DomainAPIView(APIView):
             )
             return Response({"detail": str(exc), "code": "pricing"}, status=code)
         if isinstance(exc, CamooRejected):
+            logger.warning("Domain registrar rejected a request: %s", exc)
             return Response(
-                {"detail": str(exc), "code": "registrar_rejected"},
+                {
+                    "detail": "The domain registrar rejected this request. Please check the details and try again.",
+                    "code": "registrar_rejected",
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if isinstance(exc, CamooUnavailable):
@@ -137,16 +176,20 @@ class DomainTransferValidateView(DomainAPIView):
         result = camoo.validate_transfer(domain)
         raw_status = result.get("status") if isinstance(result, dict) else result
         transferable = raw_status not in (0, "0", False, "N", "no", None, "")
-        message = ""
-        if isinstance(result, dict):
-            message = str(result.get("message") or "")
+        provider_message = result.get("message") if isinstance(result, dict) else None
+        if provider_message or raw_status not in ("Y", "N", True, False, 1, 0, "1", "0"):
+            logger.info(
+                "Transfer validation for %s: status=%r message=%r",
+                domain,
+                raw_status,
+                provider_message,
+            )
         return Response(
             {
                 "domain": domain,
                 "transferable": transferable,
-                "status": raw_status,
-                "message": message
-                or (
+                "status": "transferable" if transferable else "not_transferable",
+                "message": (
                     "This domain can be transferred to Koraa."
                     if transferable
                     else "This domain cannot be transferred right now."
@@ -166,7 +209,9 @@ class DomainWhoisView(DomainAPIView):
         raw = data.get("domain") or data.get("domain_name") or ""
         domain = services.normalize_domain(raw)
         result = camoo.cm_whois(domain)
-        return Response({"domain": domain, "whois": result})
+        return Response(
+            {"domain": domain, "whois": _public_provider_payload(result)}
+        )
 
     def get(self, request):
         return self._lookup(request.query_params)
@@ -580,11 +625,11 @@ class RegisteredDomainResendVerificationView(DomainAPIView):
 
     def post(self, request, pk):
         domain = _user_domain(request, pk)
-        result = services.resend_verification(domain)
+        services.resend_verification(domain)
         return Response(
             {
                 "detail": "Verification email requested.",
-                "result": result,
+                "result": {"requested": True},
             }
         )
 
@@ -621,9 +666,9 @@ class RegisteredDomainDNSSECView(DomainAPIView):
 
     def get(self, request, pk):
         domain = _user_domain(request, pk)
-        listing = services.dnssec_list(domain)
+        listing = _public_provider_payload(services.dnssec_list(domain))
         try:
-            status_payload = services.dnssec_status(domain)
+            status_payload = _public_provider_payload(services.dnssec_status(domain))
         except services.DomainServiceError as exc:
             status_payload = {"error": exc.message}
         return Response({"list": listing, "status": status_payload})
@@ -634,7 +679,9 @@ class RegisteredDomainDNSSECView(DomainAPIView):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         action = data.pop("action")
-        return Response(services.dnssec_action(domain, action, data))
+        return Response(
+            _public_provider_payload(services.dnssec_action(domain, action, data))
+        )
 
 
 @extend_schema(tags=["domains"])

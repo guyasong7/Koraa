@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Outfit, Poppins, Lato, Raleway, Nunito } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import Providers from "@/components/Providers";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
@@ -62,8 +63,14 @@ const FONT_VARS = [inter, outfit, poppins, lato, raleway, nunito]
   .map((f) => f.variable)
   .join(" ");
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://koraa.cm"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Koraa | Open your online shop in Cameroon",
     template: "%s | Koraa",
@@ -90,8 +97,8 @@ export const metadata: Metadata = {
     title: "Koraa | Open your online shop in Cameroon",
     description:
       "Create your online store, accept MTN Mobile Money & Orange Money, and manage everything from one dashboard. Free to start.",
-    url: "https://koraa.cm",
-    siteName: "Koraa",
+    url: SITE_URL,
+    siteName: SITE_NAME,
     locale: "en_US",
     type: "website",
   },

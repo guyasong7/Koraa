@@ -20,9 +20,9 @@ import {
   Upload04Icon,
 } from "@hugeicons/core-free-icons";
 import Link from "next/link";
+import { apiErrorMessage, parseApiError } from "@/lib/apiErrors";
 import {
   TEMPLATE_CATEGORIES,
-  apiErrorMessage,
   formatBytes,
 } from "@/components/templates/templateUtils";
 
@@ -46,29 +46,13 @@ function parseScanFailure(err: unknown): ScanFailure {
       ? (data.scan_report as TemplateScanReport)
       : null;
 
-  const detail =
-    data && typeof data === "object" && typeof data.detail === "string"
-      ? data.detail
-      : "";
-
-  const fieldErrors: string[] = [];
-  if (data && typeof data === "object") {
-    for (const [key, value] of Object.entries(data)) {
-      if (key === "detail" || key === "scan_report") continue;
-      if (typeof value === "string" && value.trim()) {
-        fieldErrors.push(`${key}: ${value.trim()}`);
-      } else if (Array.isArray(value)) {
-        for (const item of value) {
-          if (typeof item === "string" && item.trim()) {
-            fieldErrors.push(`${key}: ${item.trim()}`);
-          }
-        }
-      }
-    }
-  }
+  const parsed = parseApiError(err, "Could not upload this template.");
+  const fieldErrors = Object.entries(parsed.fieldErrors).map(
+    ([key, value]) => `${key}: ${value}`
+  );
 
   return {
-    detail: detail || apiErrorMessage(err, "Could not upload this template."),
+    detail: parsed.message,
     report,
     fieldErrors,
   };
@@ -773,7 +757,7 @@ export default function NewTemplatePage() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
                   gap: 14,
                 }}
               >
@@ -873,7 +857,7 @@ export default function NewTemplatePage() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                   gap: 14,
                 }}
               >

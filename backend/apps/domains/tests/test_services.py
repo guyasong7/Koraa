@@ -889,4 +889,8 @@ class TestDnssec:
         with pytest.raises(services.DomainServiceError) as exc:
             services.dnssec_action(domain, "apply")
         assert exc.value.status_code == 400
-        assert "internal nameservers" in exc.value.message
+        assert exc.value.code == "rejected"
+        assert exc.value.message == (
+            "The registrar rejected this request. Please check the details and try again."
+        )
+        assert "internal nameservers" not in exc.value.message

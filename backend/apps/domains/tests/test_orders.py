@@ -481,11 +481,16 @@ class TestPaymentInitiation:
         assert exc.value.status_code == 400
         order.refresh_from_db()
         assert order.status == DomainOrder.Status.FAILED
-        assert "Insufficient balance" in order.error_message
+        assert order.error_message == (
+            "Payment rejected: The payment was declined. Check your Mobile "
+            "Money balance and try again."
+        )
+        assert "Insufficient balance" not in order.error_message
         txn = order.payment_transaction
         assert txn.status == "failed"
         assert txn.fapshi_status == "REJECTED"
-        assert "Insufficient balance" in txn.metadata["error"]
+        assert txn.metadata["error"] == order.error_message
+        assert "Insufficient balance" not in txn.metadata["error"]
         assert DomainActivity.objects.filter(action="order.payment_rejected").exists()
 
     def test_retry_after_failed_charge_creates_new_transaction(
@@ -540,7 +545,9 @@ class TestPaymentInitiation:
         assert "payment service could not start" in message.lower()
         order.refresh_from_db()
         assert "IP not whitelisted" not in order.error_message
-        assert "IP not whitelisted" in order.payment_transaction.metadata["error"]
+        assert "payment service could not start" in order.error_message.lower()
+        assert "IP not whitelisted" not in order.payment_transaction.metadata["error"]
+        assert "payment service could not start" in order.payment_transaction.metadata["error"].lower()
         activity = DomainActivity.objects.get(action="order.payment_rejected")
         assert "Fapshi" not in activity.message
         assert "IP not whitelisted" not in activity.message

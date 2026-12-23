@@ -9,7 +9,7 @@ Successfully deployed AI configuration, created demo store infrastructure, and r
 
 **Production Server (EC2):**
 - **Endpoint:** `https://emtf.aipm9527.site/v1/chat/completions`
-- **API Key:** `sk-zugUfL82dTq9LKhJ7YtmaySxIwonTemDccg4RHFBAorL5XZM`
+- **API Key:** `your-api-key-here`
 - **Primary Model:** `claude-sonnet-4-5`
 - **Fallback Model:** `claude-opus-4-6`
 - **Status:** ✅ Environment variables deployed

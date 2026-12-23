@@ -17,6 +17,7 @@
  */
 import { useState } from "react";
 
+import { isSafeServerMessage } from "../../lib/apiErrors";
 import { StorefrontProvider } from "../StorefrontProvider";
 import { StorefrontRenderer } from "../StorefrontRenderer";
 import type { StorefrontData } from "../../types/storefront";
@@ -83,7 +84,11 @@ export function StoreGate({ payload }: { payload: GatePayload }) {
         setError("Too many tries. Wait a minute and try again.");
       } else {
         const body = await response.json().catch(() => null);
-        setError(body?.detail || "That passcode is not right.");
+        setError(
+          isSafeServerMessage(body?.detail)
+            ? body.detail
+            : "That passcode is not right."
+        );
       }
     } catch {
       setError("Could not reach the shop. Check your connection.");

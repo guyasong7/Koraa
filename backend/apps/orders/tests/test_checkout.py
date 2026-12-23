@@ -329,7 +329,11 @@ class TestChargeRefused:
 
         assert response.status_code == 400
         assert response.data["charge_accepted"] is False
-        assert "not registered" in response.data["error"]
+        assert response.data["error"] == (
+            "The payment could not be started. Check your Mobile Money "
+            "details and try again, or contact support if this continues."
+        )
+        assert "not registered" not in response.data["error"].lower()
 
     def test_the_order_can_still_be_paid(self, client, monkeypatch):
         """A refusal is usually a mistyped number, so the shopper must be able to

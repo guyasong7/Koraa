@@ -335,7 +335,16 @@ def pay_merchant(order: Order) -> None:
         # cause — usually a bad payout number — is fixed.
         logger.error("Order %s: Fapshi refused the merchant payout: %s", order.id, exc)
         _record_payout(
-            order, status=Order.PayoutStatus.FAILED, amount=net, error=str(exc)[:255]
+            order,
+            status=Order.PayoutStatus.FAILED,
+            amount=net,
+            error=fapshi.public_rejection_message(
+                exc,
+                default=(
+                    "The payout was rejected. Please check the merchant payout "
+                    "details and try again."
+                ),
+            )[:255],
         )
     except fapshi.FapshiUnavailable as exc:
         # The dangerous one: the request may have been accepted before the
@@ -346,7 +355,10 @@ def pay_merchant(order: Order) -> None:
             order.id, exc,
         )
         _record_payout(
-            order, status=Order.PayoutStatus.UNKNOWN, amount=net, error=str(exc)[:255]
+            order,
+            status=Order.PayoutStatus.UNKNOWN,
+            amount=net,
+            error="Payout outcome unknown; check the payment provider before retrying.",
         )
     else:
         _record_payout(

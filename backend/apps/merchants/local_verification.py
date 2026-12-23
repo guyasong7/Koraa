@@ -233,7 +233,7 @@ def _compare_faces(selfie: Image.Image, id_img: Image.Image) -> dict:
         return {"verified": verified, "match_score": score, "status": "Match" if verified else "No Match"}
     except Exception as exc:
         logger.warning("Face comparison error: %s", exc)
-        return {"verified": False, "match_score": 0.0, "status": f"Error: {str(exc)[:120]}"}
+        return {"verified": False, "match_score": 0.0, "status": "Error"}
 
 
 # ── Main entry point ──────────────────────────────────────────────────────────
@@ -367,11 +367,16 @@ def verify_identity(identity_obj, id_document_file, selfie_file,
         )
         return result
 
-    except Exception as exc:
+    except Exception:
         logger.exception("Verification failed for merchant %s", identity_obj.merchant_id)
         result["status"] = "Declined"
-        result["message"] = f"Verification error: {str(exc)[:200]}"
-        result["warnings"] = [{"code": "system_error", "message": str(exc)[:200]}]
+        result["message"] = "Verification failed. Please try again."
+        result["warnings"] = [
+            {
+                "code": "system_error",
+                "message": "Verification failed. Please try again.",
+            }
+        ]
         identity_obj.verification_status = "Declined"
         identity_obj.warnings = result["warnings"]
         identity_obj.save()

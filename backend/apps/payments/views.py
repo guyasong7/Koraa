@@ -139,7 +139,10 @@ class InitiatePaymentView(APIView):
             )
             sub.delete()
             return Response(
-                {"error": str(exc), "charge_accepted": False},
+                {
+                    "error": fapshi.public_rejection_message(exc),
+                    "charge_accepted": False,
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except fapshi.FapshiUnavailable as exc:

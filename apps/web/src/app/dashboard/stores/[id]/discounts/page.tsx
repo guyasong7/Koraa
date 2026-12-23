@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { storeApi, type DiscountCode, type DiscountCodeCreate, type DiscountType } from "@/lib/api";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -72,8 +73,8 @@ export default function DiscountsPage() {
       resetForm();
       refresh();
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || err?.response?.data?.code?.[0] || "Could not create discount code.");
+    onError: (err: unknown) => {
+      toast.error(apiErrorMessage(err, "Could not create discount code."));
     },
   });
 
@@ -85,8 +86,8 @@ export default function DiscountsPage() {
       resetForm();
       refresh();
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Could not update discount code.");
+    onError: (err: unknown) => {
+      toast.error(apiErrorMessage(err, "Could not update discount code."));
     },
   });
 

@@ -605,7 +605,7 @@ export default function StoreTemplatesPage() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 270px), 1fr))",
               gap: 20,
             }}
           >
@@ -723,7 +723,7 @@ export default function StoreTemplatesPage() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 270px), 1fr))",
                 gap: 20,
               }}
             >

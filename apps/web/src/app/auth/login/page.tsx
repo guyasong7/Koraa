@@ -5,6 +5,7 @@ import KoraaLogo from "@/components/KoraaLogo";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
+import { parseApiError } from "@/lib/apiErrors";
 import { toast } from "@/lib/toast";
 import { signInWithEmail } from "@/lib/firebase";
 import { consumeDomainCheckoutResume } from "@/lib/domainCart";
@@ -90,14 +91,22 @@ export default function LoginPage() {
         setErrors({ general: "This account has been disabled. Please contact support." });
       } else {
         // Backend social auth returns {error: "..."}, not {detail: "..."}.
-        const msg =
-          err?.response?.data?.error ||
-          err?.response?.data?.detail ||
-          err.message;
-        if (msg && typeof msg === "string" && !msg.startsWith("Request failed")) {
-          toast.error(msg);
+        const parsed = parseApiError(err, "Failed to sign in. Please try again.");
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        const message =
+          status === 401 &&
+          parsed.message === "Your session has expired. Please sign in again."
+            ? "Invalid email or password."
+            : parsed.message;
+        if (parsed.fieldErrors.email || parsed.fieldErrors.password) {
+          setErrors({
+            general:
+              parsed.fieldErrors.email ||
+              parsed.fieldErrors.password ||
+              parsed.message,
+          });
         } else {
-          setErrors({ general: "Failed to sign in. Please try again." });
+          toast.error(message);
         }
       }
     } finally {

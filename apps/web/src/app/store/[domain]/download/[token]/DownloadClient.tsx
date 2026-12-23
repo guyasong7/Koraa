@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiOrigin, publicStorefrontApi, type DownloadManifest } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { formatBytes } from "@/lib/format";
 import { STOREFRONT_DEFAULTS } from "@/components/storefront/theme";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -101,11 +102,12 @@ export default function DownloadClient({ token }: { token: string }) {
         setManifest(data);
         setFailure(null);
       } catch (error) {
-        const response = (error as { response?: { data?: { detail?: string } } }).response;
         // Only on a first load: a failed background refresh must not replace a
         // page the buyer is reading with an error.
         if (!quiet) {
-          setFailure(response?.data?.detail || "This download link could not be opened.");
+          setFailure(
+            apiErrorMessage(error, "This download link could not be opened.")
+          );
         }
       } finally {
         if (!quiet) setLoading(false);

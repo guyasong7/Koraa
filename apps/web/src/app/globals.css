@@ -757,6 +757,39 @@ select.input {
   top: 0;
   z-index: 30;
   box-shadow: var(--shadow-xs);
+  min-width: 0;
+}
+
+.dashboard-header__left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dashboard-header__crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dashboard-header__actions {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dashboard-header__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: capitalize;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 .dashboard-content {
@@ -1638,6 +1671,23 @@ button.stat-card:hover {
   .dashboard-header {
     padding: 0 16px;
     gap: 8px;
+  }
+
+  .dashboard-header__left {
+    gap: 8px;
+  }
+
+  .dashboard-header__crumbs {
+    gap: 0;
+  }
+
+  /* On phones the trail would leave a few characters for the page title.
+     The title alone keeps the header readable; the sidebar stays the
+     full navigation surface. */
+  .dash-crumb--root,
+  .dash-crumb--mid,
+  .dash-crumb--final {
+    display: none;
   }
 
   .verify-banner__text {

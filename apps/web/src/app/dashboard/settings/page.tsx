@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import React, { Suspense } from "react";
 import { useAuthStore } from "@/stores/auth";
 import { apiOrigin, authApi, merchantApi, storeApi, teamApi } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { ROOT_DOMAIN, storefrontHost } from "@/lib/rootDomain";
 
 import { toast } from "@/lib/toast";
@@ -438,9 +439,9 @@ function IdentityTab() {
       } else {
         toast.success("Document uploaded for review. We'll email you once it's approved.");
       }
-    } catch (error: any) {
-      console.error("Upload Error:", error.response?.data || error);
-      toast.error(error.response?.data?.detail || "Failed to upload document.");
+    } catch (error: unknown) {
+      console.error("Upload Error:", error);
+      toast.error(apiErrorMessage(error, "Failed to upload document."));
     } finally {
       setLoading(false);
     }
@@ -457,13 +458,8 @@ function IdentityTab() {
       setOtpSent(true);
       toast.success("Verification link sent! Please check your email.");
       setTimeout(() => setOtpSent(false), 60000); // allow resend after 60s
-    } catch (err: any) {
-      const fieldError = err?.response?.data?.email;
-      const message =
-        (Array.isArray(fieldError) ? fieldError[0] : fieldError) ||
-        err?.response?.data?.detail ||
-        err?.message;
-      toast.error(message || "Failed to send verification email.");
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Failed to send verification email."));
     } finally {
       setLoading(false);
     }
@@ -514,17 +510,9 @@ function IdentityTab() {
       await merchantApi.sendPhoneOTP(e164);
       setPhoneStep("code");
       toast.success(`SMS sent to ${e164}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setPhoneStep("idle");
-      const data = err?.response?.data;
-      // `error` is the gateway message; `detail` is DRF's throttle/auth string.
-      // The 502 body also carries a `detail` object, so only trust strings.
-      const msg =
-        (typeof data?.error === "string" && data.error) ||
-        (typeof data?.detail === "string" && data.detail) ||
-        err?.message ||
-        "Failed to send SMS. Please try again.";
-      setPhoneError(msg);
+      setPhoneError(apiErrorMessage(err, "Failed to send SMS. Please try again."));
     }
   };
 
@@ -538,9 +526,8 @@ function IdentityTab() {
       await fetchMe();
       setPhoneStep("done");
       toast.success("Phone number verified! ✓");
-    } catch (err: any) {
-      const msg = err?.response?.data?.error || err?.message || "Verification failed.";
-      setPhoneError(msg);
+    } catch (err: unknown) {
+      setPhoneError(apiErrorMessage(err, "Verification failed."));
     } finally {
       setLoading(false);
     }
@@ -871,7 +858,7 @@ function IdentityTab() {
                     These are the images our team reviews. You can replace any of them.
                   </p>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: 12 }}>
                   {[
                     { field: "id_document", label: "ID front / passport" },
                     { field: "id_document_back", label: "ID back" },
@@ -1418,9 +1405,8 @@ function TeamTab() {
       setInviteEmail("");
       setShowInvite(false);
       loadData();
-    } catch (err: any) {
-      const msg = err?.response?.data?.error || "Failed to invite member.";
-      toast.error(msg);
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Failed to invite member."));
     } finally {
       setInviting(false);
     }
@@ -1910,7 +1896,7 @@ function ReferralTab() {
         </p>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 16 }}>
         <div style={{ padding: 20, background: "var(--surface-900)", border: "1px solid var(--border)" }}>
           <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-secondary)", fontWeight: 600, textTransform: "uppercase" }}>Total Referred</p>
           <p style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>{stats?.total_referred || 0}</p>

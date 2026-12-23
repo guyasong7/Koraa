@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { storeApi, productApi, categoryApi, Category } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
 import { useRef, useCallback } from "react";
@@ -183,9 +184,8 @@ export default function NewProductPage() {
         sku: data.sku || prev.sku,
       }));
       toast.success("Form auto-filled by AI!", { id: loadingToast });
-    } catch (err: any) {
-      const msg = err?.response?.data?.detail || "AI auto-fill failed.";
-      toast.error(msg, { id: loadingToast });
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "AI auto-fill failed."), { id: loadingToast });
     } finally {
       setAiLoading(false);
     }
@@ -217,8 +217,8 @@ export default function NewProductPage() {
     for (const file of pendingFiles) {
       try {
         await productApi.uploadFile(storeId, productId, file);
-      } catch (err: any) {
-        toast.error(err?.response?.data?.detail || `Failed to upload ${file.name}`);
+      } catch (err: unknown) {
+        toast.error(apiErrorMessage(err, `Failed to upload ${file.name}`));
       }
     }
   };
@@ -261,11 +261,8 @@ export default function NewProductPage() {
       toast.success("Product created!");
       router.push(`/dashboard/products?store=${storeId}`);
     },
-    onError: (err: any) => {
-      const msg = err?.response?.data?.detail
-        || Object.values(err?.response?.data ?? {})[0]
-        || "Failed to create product.";
-      toast.error(Array.isArray(msg) ? msg[0] : String(msg));
+    onError: (err: unknown) => {
+      toast.error(apiErrorMessage(err, "Failed to create product."));
     },
   });
 
@@ -337,7 +334,7 @@ export default function NewProductPage() {
       </div>
 
       {/* ── Body ── */}
-      <div className="products-new-grid" style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 24px", display: "grid", gridTemplateColumns: "1fr 300px", gap: 20, alignItems: "start" }}>
+      <div className="products-new-grid" style={{ maxWidth: 1100, margin: "0 auto", padding: "clamp(18px, 4vw, 28px) clamp(14px, 4vw, 24px)", display: "grid", gridTemplateColumns: "1fr 300px", gap: 20, alignItems: "start" }}>
 
         {/* ── Left column ── */}
         <div>
@@ -563,7 +560,7 @@ export default function NewProductPage() {
 
               {/* Image preview grid */}
               {pendingImages.length > 0 && (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))", gap: 10 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 100px), 1fr))", gap: 10 }}>
                   {pendingImages.map((img, idx) => (
                     <div key={idx} style={{ position: "relative", border: "1px solid var(--border)", aspectRatio: "1", overflow: "hidden" }}>
                       <img src={img.preview} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -733,7 +730,7 @@ export default function NewProductPage() {
       </div>
 
       {/* ── Bottom action bar (mobile) ── */}
-      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 10, background: "var(--surface-900)", borderTop: "1px solid var(--border)", padding: "12px 24px", display: "flex", justifyContent: "flex-end", gap: 10 }} className="mobile-action-bar">
+      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 10, background: "var(--surface-900)", borderTop: "1px solid var(--border)", padding: "12px clamp(14px, 4vw, 24px)", display: "flex", justifyContent: "flex-end", gap: 10 }} className="mobile-action-bar">
         <button className="btn btn-secondary" onClick={() => handleSave("draft")} disabled={isPending}>
           {isPending ? <HugeiconsIcon icon={Loading03Icon} size={14} className="spin" /> : <HugeiconsIcon icon={FloppyDiskIcon} size={14} />}
           Save draft

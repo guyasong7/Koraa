@@ -8,6 +8,7 @@ import {
   type CreatedOrder,
   type OrderStatus,
 } from "@/lib/api";
+import { apiErrorMessage, parseApiError } from "@/lib/apiErrors";
 import { trackEvent } from "@/lib/analytics";
 import { STOREFRONT_DEFAULTS } from "@/components/storefront/theme";
 import { formatPrice } from "@/components/storefront/shared";
@@ -238,13 +239,15 @@ export default function CheckoutClient({ domain }: { domain: string }) {
         ...(orderNotes.trim() ? { notes: orderNotes.trim() } : {}),
       });
       setState({ kind: "review", order: res.data });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const parsed = parseApiError(
+        err,
+        "We could not start your order. Please try again."
+      );
       const detail =
-        err.response?.data?.error ||
-        err.response?.data?.detail ||
-        "We could not start your order. Please try again.";
+        parsed.fieldErrors.discount_code || parsed.message;
       toast.error(detail);
-      if (err.response?.data?.discount_code || /discount/i.test(detail)) {
+      if (parsed.fieldErrors.discount_code || /discount/i.test(detail)) {
         setDiscountCode("");
       }
       setState({ kind: "form" });
@@ -316,9 +319,8 @@ export default function CheckoutClient({ domain }: { domain: string }) {
       }
 
       setState({ kind: "unknown", order, reference: res.data.reference || "" });
-    } catch (err: any) {
-      const status = err.response?.status;
-      const body = err.response?.data;
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
 
       if (status === 409) {
         try {
@@ -332,29 +334,45 @@ export default function CheckoutClient({ domain }: { domain: string }) {
             setState({
               kind: "failed",
               order,
-              reason:
-                body?.error || "That payment did not complete. Nothing has been charged.",
+              reason: apiErrorMessage(
+                err,
+                "That payment did not complete. Nothing has been charged."
+              ),
             });
             return;
           }
-          toast(body?.error || "A payment for this order is already in progress.");
+          toast.error(
+            apiErrorMessage(err, "A payment for this order is already in progress.")
+          );
           setState({ kind: "review", order });
           return;
         } catch {
-          toast.error(body?.error || "There is already a payment in progress for this order.");
+          toast.error(
+            apiErrorMessage(
+              err,
+              "There is already a payment in progress for this order."
+            )
+          );
           setState({ kind: "review", order });
           return;
         }
       }
 
       if (status === 503) {
-        toast.error(body?.error || "We cannot reach the payment provider. Please try again in a moment.");
+        toast.error(
+          apiErrorMessage(
+            err,
+            "We cannot reach the payment provider. Please try again in a moment."
+          )
+        );
         setState({ kind: "review", order });
         return;
       }
 
-      const message =
-        body?.error || body?.detail || "That payment was refused. Please try again.";
+      const message = apiErrorMessage(
+        err,
+        "That payment was refused. Please try again."
+      );
       toast.error(message);
       setState({ kind: "failed", order, reason: message });
     }

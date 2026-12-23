@@ -50,6 +50,25 @@ REJECTION_REASON_TITLES = {
     "VOICE_CHALLENGE_FAILED": "Voice verification failed",
 }
 
+REJECTION_REASON_DETAILS = {
+    "FRONT_OCR_FAILED": "We could not read the front of your document. Please retake the photo in good lighting.",
+    "FRONT_LOW_CONFIDENCE": "The photo of your document was unclear. Please retake it in good lighting.",
+    "BACK_BARCODE_NOT_FOUND": "We could not read the back of your document. Please retake the photo.",
+    "BACK_MRZ_CHECKSUM_FAILED": "The document security check did not pass. Please retake both sides clearly.",
+    "BACK_MRZ_BARCODE_MISMATCH": "The details on the front and back of your document did not match.",
+    "CROSS_VALIDATION_FAILED": "The details on your document could not be validated. Please retake both sides clearly.",
+    "DOCUMENT_EXPIRED": "Your document has expired. Please use a valid, unexpired document.",
+    "LIVENESS_FAILED": "We could not confirm that you are a real person. Please retry the live capture in good lighting.",
+    "FACE_NOT_DETECTED": "No face was detected. Please retake your selfie in good lighting.",
+    "FACE_MATCH_FAILED": "The selfie did not match the photo on your document. Please retry in good lighting.",
+    "AML_MATCH_FOUND": "Your verification requires additional screening. We will contact you if we need anything else.",
+    "AML_POTENTIAL_MATCH": "Your verification requires additional screening. We will contact you if we need anything else.",
+    "DOCUMENT_TAMPERED": "We could not verify the authenticity of your document.",
+    "DEEPFAKE_DETECTED": "We could not confirm that you are a real person. Please retry the live capture in good lighting.",
+    "VOICE_MATCH_FAILED": "Voice verification failed. Please try again.",
+    "VOICE_CHALLENGE_FAILED": "Voice verification failed. Please try again.",
+}
+
 DOCUMENT_TYPE_LABELS = {
     "passport": "Passport",
     "id_card": "National ID",
@@ -292,29 +311,43 @@ def _build_warnings(status_data, final_result):
     rejection_detail = status_data.get("rejection_detail") or status_data.get("failure_reason")
     manual_review_reason = status_data.get("manual_review_reason")
 
+    if rejection_detail or manual_review_reason:
+        logger.info(
+            "Idswyft provider detail for manual review: rejection_detail=%r manual_review_reason=%r",
+            str(rejection_detail or "")[:500],
+            str(manual_review_reason or "")[:500],
+        )
+
     if final_result == "failed" or rejection_reason or rejection_detail:
         reason_key = str(rejection_reason or "").upper()
         if reason_key in REJECTION_REASON_TITLES:
             title = REJECTION_REASON_TITLES[reason_key]
+            detail = REJECTION_REASON_DETAILS.get(
+                reason_key,
+                "Please try again with a clear, unexpired document in good lighting.",
+            )
+            safe_code = f"rejection_{reason_key.lower()}"
         elif final_result == "failed" and not rejection_reason:
             title = "Verification failed"
+            detail = (
+                "We could not verify your identity. Please try again with a "
+                "clear, valid document."
+            )
+            safe_code = "verification_failed"
         else:
             title = "Verification issue"
-        if rejection_detail:
-            detail = rejection_detail
-        elif rejection_reason:
-            detail = "Please try again with a clear, unexpired document in good lighting."
-        elif final_result == "failed":
-            detail = "We could not verify your identity. Please try again with a clear, valid document."
-        else:
-            detail = ""
-        add(title, detail, code=rejection_reason)
+            detail = (
+                "We could not verify your documents automatically. Please try "
+                "again with a clear, valid document."
+            )
+            safe_code = "verification_issue"
+        add(title, detail, code=safe_code)
 
     if final_result == "manual_review" or manual_review_reason:
         add(
             "Manual review",
-            manual_review_reason
-            or "Your verification needs a quick manual check. We'll notify you once it's complete.",
+            "Your verification needs a quick manual check. We'll notify you once it's complete.",
+            code="manual_review",
             log_type="information",
         )
 
@@ -327,9 +360,13 @@ def _build_warnings(status_data, final_result):
                 code="face_mismatch",
             )
         if face.get("skipped_reason"):
+            logger.info(
+                "Idswyft face match skipped reason: %s",
+                str(face.get("skipped_reason"))[:500],
+            )
             add(
                 "Face match skipped",
-                str(face.get("skipped_reason")),
+                "The face match step was skipped. We'll review your verification manually.",
                 code="face_match_skipped",
                 log_type="information",
             )

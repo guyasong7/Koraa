@@ -17,6 +17,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { publicStorefrontApi } from "../../lib/api";
+import { apiErrorMessage, isSafeServerMessage } from "../../lib/apiErrors";
 import { useStorefront } from "../StorefrontProvider";
 import { ENQUIRY_ANCHOR, ENQUIRY_EVENT, SectionProps, str } from "./shared";
 import type { ServiceFormField } from "../../types/storefront";
@@ -275,14 +276,22 @@ export default function ContactForm({ s }: SectionProps) {
       const response = (error as { response?: { data?: { errors?: Record<string, string>; detail?: string } } }).response;
       const received = response?.data?.errors;
       if (received && typeof received === "object") {
-        setErrors(received);
+        const safe: Record<string, string> = {};
+        for (const [key, value] of Object.entries(received)) {
+          safe[key] = isSafeServerMessage(value)
+            ? value
+            : "Check this field and try again.";
+        }
+        setErrors(safe);
         // Scroll the first complaint into view: on a long form the message may
         // be well above the button that was just pressed.
         const firstKey = fields.find(f => received[f.key])?.key;
         const node = firstKey ? formRef.current?.querySelector(`[id="sf-cf-${firstKey}"]`) : null;
         (node as HTMLElement | null)?.focus?.();
       } else {
-        setErrors({ __all__: response?.data?.detail || "That did not send. Please try again." });
+        setErrors({
+          __all__: apiErrorMessage(error, "That did not send. Please try again."),
+        });
       }
     } finally {
       setSending(false);

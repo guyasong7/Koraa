@@ -331,9 +331,13 @@ class TestApplyStatus:
         assert merchant_identity.warnings
         warning = merchant_identity.warnings[0]
         assert warning["short_description"] == "Liveness check failed"
-        assert warning["long_description"] == "Liveness check did not pass."
-        assert warning["message"] == "Liveness check did not pass."
+        assert warning["long_description"] == (
+            "We could not confirm that you are a real person. Please retry "
+            "the live capture in good lighting."
+        )
+        assert warning["message"] == warning["long_description"]
         assert warning["log_type"] == "warning"
+        assert "Liveness check did not pass." not in str(merchant_identity.warnings)
 
     def test_hard_rejected_without_final_result_maps_to_manual_review(
         self, merchant_identity
@@ -376,8 +380,13 @@ class TestApplyStatus:
         assert merchant_identity.verification_status == "In Review"
         warning = merchant_identity.warnings[0]
         assert warning["short_description"] == "Manual review"
-        assert warning["long_description"] == "Name mismatch needs a human check."
+        assert warning["long_description"] == (
+            "Your verification needs a quick manual check. We'll notify you "
+            "once it's complete."
+        )
+        assert warning["message"] == warning["long_description"]
         assert warning["log_type"] == "information"
+        assert "Name mismatch needs a human check." not in str(merchant_identity.warnings)
 
     @pytest.mark.parametrize(
         "raw_status",

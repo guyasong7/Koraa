@@ -1,11 +1,21 @@
 /**
- * Live launch dashboard — real-time user & storefront stats
- * Matches Koraa dashboard UI (surface tokens, brand colors)
+ * Live launch dashboard — real-time user & storefront stats.
+ *
+ * Route: /stats (owner-only). The page never calls an API with a hardcoded
+ * origin: it verifies the signed-in account against /auth/me/ first, then
+ * polls the owner-gated stats endpoints with the same bearer token. Visitors
+ * who are not platform owners see a plain "Page not found" screen.
  */
 "use client";
-import React, { useEffect, useState, useRef } from "react";
 
-const API_URL = "https://api.koraa.cm/api/v1";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { API_BASE_URL } from "@/lib/apiUrl";
+import { apiErrorMessage } from "@/lib/apiErrors";
+
+const BASE = API_BASE_URL.replace(/\/+$/, "");
+const POLL_STATS_MS = 3000;
+const POLL_STOREFRONTS_MS = 5000;
 
 interface Stats {
   timestamp: string;
@@ -24,6 +34,24 @@ interface Storefront {
   product_count: number;
 }
 
+interface OwnerProfile {
+  role?: string;
+  is_staff?: boolean;
+  is_superuser?: boolean;
+}
+
+type Access = "checking" | "owner" | "denied" | "error";
+
+function isPlatformOwner(profile: OwnerProfile | null): boolean {
+  if (!profile) return false;
+  return (
+    profile.is_staff === true ||
+    profile.is_superuser === true ||
+    profile.role === "admin" ||
+    profile.role === "staff"
+  );
+}
+
 function StatCard({
   label,
   value,
@@ -36,23 +64,43 @@ function StatCard({
   color: string;
 }) {
   return (
-    <div style={{
-      background: "var(--surface-800, #1a1a2e)",
-      border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
-      borderRadius: 16,
-      padding: "24px 28px",
-      display: "flex",
-      flexDirection: "column",
-      gap: 8,
-    }}>
-      <div style={{ fontSize: 13, color: "var(--text-secondary, #9ca3af)", fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+    <div
+      style={{
+        background: "var(--surface-900)",
+        border: "1px solid var(--border)",
+        borderRadius: 16,
+        padding: "clamp(16px, 3vw, 24px) clamp(16px, 3vw, 28px)",
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        minWidth: 0,
+      }}
+    >
+      <div
+        style={{
+          fontSize: 12,
+          color: "var(--text-secondary)",
+          fontWeight: 600,
+          textTransform: "uppercase",
+          letterSpacing: "0.05em",
+        }}
+      >
         {label}
       </div>
-      <div style={{ fontSize: 42, fontWeight: 800, color, lineHeight: 1, fontFamily: "var(--font-outfit, Outfit, sans-serif)" }}>
+      <div
+        style={{
+          fontSize: "clamp(1.75rem, 5vw, 2.625rem)",
+          fontWeight: 800,
+          color,
+          lineHeight: 1,
+          fontFamily: "var(--font-display)",
+          overflowWrap: "anywhere",
+        }}
+      >
         {typeof value === "number" ? value.toLocaleString() : value}
       </div>
       {sub && (
-        <div style={{ fontSize: 13, color: "#22c55e", fontWeight: 500 }}>
+        <div style={{ fontSize: 13, color: "var(--success-text)", fontWeight: 500 }}>
           {sub}
         </div>
       )}
@@ -60,45 +108,272 @@ function StatCard({
   );
 }
 
+function NotFoundScreen() {
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        padding: "clamp(20px, 6vw, 48px)",
+        background: "var(--surface)",
+        color: "var(--text-primary)",
+      }}
+    >
+      <div style={{ textAlign: "center", maxWidth: 420 }}>
+        <h1
+          style={{
+            fontSize: "clamp(1.5rem, 4vw, 2rem)",
+            fontWeight: 750,
+            fontFamily: "var(--font-display)",
+            margin: "0 0 10px",
+          }}
+        >
+          Page not found
+        </h1>
+        <p
+          style={{
+            fontSize: "0.9375rem",
+            lineHeight: 1.6,
+            color: "var(--text-secondary)",
+            margin: "0 0 24px",
+          }}
+        >
+          The page you are looking for is not available.
+        </p>
+        <Link href="/" className="btn btn-primary">
+          Back to Koraa
+        </Link>
+      </div>
+    </main>
+  );
+}
+
 export function LiveDashboard() {
+  const [access, setAccess] = useState<Access>("checking");
+  const [accessError, setAccessError] = useState<string | null>(null);
+  const [checkNonce, setCheckNonce] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
   const [storefronts, setStorefronts] = useState<Storefront[]>([]);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pulseRef = useRef(false);
+  const [storefrontsError, setStorefrontsError] = useState<string | null>(null);
 
+  // ── Verify the signed-in account is a platform owner ──────────────────
   useEffect(() => {
+    let cancelled = false;
+    setAccess("checking");
+    setAccessError(null);
+
+    const check = async () => {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("koraa_access")
+          : null;
+      if (!token) {
+        if (!cancelled) setAccess("denied");
+        return;
+      }
+
+      try {
+        const res = await fetch(`${BASE}/auth/me/`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          setAccess("denied");
+          return;
+        }
+        if (!res.ok) {
+          setAccess("error");
+          setAccessError(
+            apiErrorMessage(
+              { response: { status: res.status } },
+              "Could not verify access. Please try again."
+            )
+          );
+          return;
+        }
+        const profile = (await res.json()) as OwnerProfile;
+        if (cancelled) return;
+        setAccess(isPlatformOwner(profile) ? "owner" : "denied");
+      } catch (err) {
+        if (cancelled) return;
+        setAccess("error");
+        setAccessError(
+          apiErrorMessage(err, "Could not verify access. Please try again.")
+        );
+      }
+    };
+
+    void check();
+    return () => {
+      cancelled = true;
+    };
+  }, [checkNonce]);
+
+  // ── Owner data polling ────────────────────────────────────────────────
+  useEffect(() => {
+    if (access !== "owner") return;
+
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("koraa_access")
+        : null;
+    if (!token) {
+      setAccess("denied");
+      return;
+    }
+
+    let cancelled = false;
+    const headers = { Authorization: `Bearer ${token}` };
+
     const fetchStats = async () => {
       try {
-        // No auth — public endpoint
-        const res = await fetch(`${API_URL}/stats/live/`, { cache: "no-store" });
-        if (!res.ok) { setError(`Stats API error: ${res.status}`); return; }
-        const data = await res.json();
-        if (data.users) {
-          setStats(data);
+        const res = await fetch(`${BASE}/stats/live/`, {
+          headers,
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          setAccess("denied");
+          return;
+        }
+        if (!res.ok) {
+          setError(
+            apiErrorMessage(
+              { response: { status: res.status } },
+              "Could not load live stats. Please try again shortly."
+            )
+          );
+          return;
+        }
+        const data = (await res.json()) as Partial<Stats>;
+        if (cancelled) return;
+        if (data.users && data.storefronts) {
+          setStats(data as Stats);
           setLastUpdate(new Date());
           setError(null);
         }
       } catch (err) {
-        setError("Could not reach API");
+        if (cancelled) return;
+        setError(
+          apiErrorMessage(err, "Could not load live stats. Please try again shortly.")
+        );
       }
     };
 
     const fetchStorefronts = async () => {
       try {
-        const res = await fetch(`${API_URL}/stats/storefronts/?limit=20`, { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        setStorefronts(data.storefronts || []);
-      } catch {}
+        const res = await fetch(`${BASE}/stats/storefronts/?limit=20`, {
+          headers,
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          setAccess("denied");
+          return;
+        }
+        if (!res.ok) {
+          setStorefrontsError(
+            apiErrorMessage(
+              { response: { status: res.status } },
+              "Could not load storefronts right now."
+            )
+          );
+          return;
+        }
+        const data = (await res.json()) as { storefronts?: Storefront[] };
+        if (cancelled) return;
+        setStorefronts(Array.isArray(data.storefronts) ? data.storefronts : []);
+        setStorefrontsError(null);
+      } catch (err) {
+        if (cancelled) return;
+        setStorefrontsError(
+          apiErrorMessage(err, "Could not load storefronts right now.")
+        );
+      }
     };
 
-    fetchStats();
-    fetchStorefronts();
-    const t1 = setInterval(fetchStats, 3000);
-    const t2 = setInterval(fetchStorefronts, 5000);
-    return () => { clearInterval(t1); clearInterval(t2); };
-  }, []);
+    void fetchStats();
+    void fetchStorefronts();
+    const statsTimer = setInterval(fetchStats, POLL_STATS_MS);
+    const storefrontsTimer = setInterval(fetchStorefronts, POLL_STOREFRONTS_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(statsTimer);
+      clearInterval(storefrontsTimer);
+    };
+  }, [access]);
+
+  if (access === "checking") {
+    return (
+      <main
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          padding: 24,
+          background: "var(--surface)",
+          color: "var(--text-secondary)",
+          fontSize: 14,
+        }}
+        aria-busy="true"
+      >
+        Loading…
+      </main>
+    );
+  }
+
+  if (access === "denied") {
+    return <NotFoundScreen />;
+  }
+
+  if (access === "error") {
+    return (
+      <main
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          padding: "clamp(20px, 6vw, 48px)",
+          background: "var(--surface)",
+          color: "var(--text-primary)",
+        }}
+      >
+        <div style={{ textAlign: "center", maxWidth: 420 }}>
+          <h1
+            style={{
+              fontSize: "clamp(1.375rem, 4vw, 1.75rem)",
+              fontWeight: 750,
+              fontFamily: "var(--font-display)",
+              margin: "0 0 10px",
+            }}
+          >
+            Could not load this page
+          </h1>
+          <p
+            style={{
+              fontSize: "0.9375rem",
+              lineHeight: 1.6,
+              color: "var(--text-secondary)",
+              margin: "0 0 22px",
+            }}
+          >
+            {accessError}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setCheckNonce((n) => n + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   const usersTotal = stats?.users?.total ?? 0;
   const usersThisHour = stats?.users?.this_hour ?? 0;
@@ -107,120 +382,333 @@ export function LiveDashboard() {
   const paidUsers = stats?.paid_users ?? 0;
 
   return (
-    <div style={{
-      minHeight: "100vh",
-      background: "var(--surface-950, #0d0d1a)",
-      color: "var(--text-primary, #f9fafb)",
-      fontFamily: "var(--font-inter, Inter, sans-serif)",
-      padding: "40px 32px",
-    }}>
+    <div
+      style={{
+        minHeight: "100vh",
+        background: "var(--surface-950)",
+        color: "var(--text-primary)",
+        fontFamily: "var(--font-sans)",
+        padding: "clamp(20px, 4vw, 40px) clamp(14px, 4vw, 32px)",
+        overflowX: "clip",
+      }}
+    >
       <div style={{ maxWidth: 1280, margin: "0 auto" }}>
-
         {/* Header */}
-        <div style={{ marginBottom: 40, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 6 }}>
-              <div style={{
-                width: 10, height: 10, borderRadius: "50%",
-                background: "#22c55e",
-                boxShadow: "0 0 0 3px rgba(34,197,94,0.2)",
-                animation: "pulse 2s infinite",
-              }} />
-              <span style={{ fontSize: 13, color: "#22c55e", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em" }}>LIVE</span>
+        <div
+          style={{
+            marginBottom: "clamp(24px, 4vw, 40px)",
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 16,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 6,
+              }}
+            >
+              <div
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  background: "var(--success)",
+                  boxShadow: "0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent)",
+                  animation: "pulse 2s infinite",
+                }}
+              />
+              <span
+                style={{
+                  fontSize: 12,
+                  color: "var(--success-text)",
+                  fontWeight: 650,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.1em",
+                }}
+              >
+                Live
+              </span>
             </div>
-            <h1 style={{ fontSize: 32, fontWeight: 800, margin: 0, fontFamily: "var(--font-outfit, Outfit, sans-serif)", letterSpacing: "-0.02em" }}>
+            <h1
+              style={{
+                fontSize: "clamp(1.5rem, 4vw, 2rem)",
+                fontWeight: 800,
+                margin: 0,
+                fontFamily: "var(--font-display)",
+                letterSpacing: "-0.02em",
+                lineHeight: 1.15,
+              }}
+            >
               Koraa Launch Dashboard
             </h1>
-            <p style={{ marginTop: 6, fontSize: 14, color: "var(--text-secondary, #9ca3af)" }}>
+            <p
+              style={{
+                marginTop: 8,
+                fontSize: 14,
+                lineHeight: 1.5,
+                color: "var(--text-secondary)",
+              }}
+            >
               {lastUpdate
                 ? `Last updated ${lastUpdate.toLocaleTimeString()}`
-                : "Connecting to live data..."}
-              {error && <span style={{ color: "#ef4444", marginLeft: 12 }}>⚠ {error}</span>}
+                : "Connecting to live data…"}
+              {error && (
+                <span
+                  style={{
+                    color: "var(--danger-text)",
+                    display: "inline-block",
+                    marginLeft: 12,
+                  }}
+                  role="status"
+                >
+                  {error}
+                </span>
+              )}
             </p>
           </div>
-          {/* Koraa logo mark */}
-          <div style={{ opacity: 0.6, fontSize: 13, color: "var(--text-secondary, #9ca3af)" }}>
-            🚀 Launch Day — {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+          <div
+            style={{
+              opacity: 0.75,
+              fontSize: 13,
+              color: "var(--text-secondary)",
+            }}
+          >
+            Launch Day —{" "}
+            {new Date().toLocaleDateString("en-US", {
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            })}
           </div>
         </div>
 
         {/* Stats Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 20, marginBottom: 40 }}>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+            gap: "clamp(12px, 2vw, 20px)",
+            marginBottom: "clamp(24px, 4vw, 40px)",
+          }}
+        >
           <StatCard
             label="Total Users"
             value={usersTotal}
-            sub={usersThisHour > 0 ? `+${usersThisHour} this hour` : "Joined today: 0"}
-            color="var(--brand-400, #f97316)"
+            sub={
+              usersThisHour > 0
+                ? `+${usersThisHour} this hour`
+                : "Joined today: 0"
+            }
+            color="var(--brand-text)"
           />
           <StatCard
             label="Total Storefronts"
             value={storesTotal}
-            sub={storesThisHour > 0 ? `+${storesThisHour} this hour` : "Created today: 0"}
-            color="#a78bfa"
+            sub={
+              storesThisHour > 0
+                ? `+${storesThisHour} this hour`
+                : "Created today: 0"
+            }
+            color="var(--info-text)"
           />
           <StatCard
             label="Paid Plan Users"
             value={paidUsers}
-            sub={usersTotal > 0 ? `${((paidUsers / usersTotal) * 100).toFixed(1)}% conversion` : ""}
-            color="#34d399"
+            sub={
+              usersTotal > 0
+                ? `${((paidUsers / usersTotal) * 100).toFixed(1)}% conversion`
+                : ""
+            }
+            color="var(--success-text)"
           />
           <StatCard
             label="Activation Rate"
-            value={usersTotal > 0 ? `${((storesTotal / usersTotal) * 100).toFixed(1)}%` : "0%"}
+            value={
+              usersTotal > 0
+                ? `${((storesTotal / usersTotal) * 100).toFixed(1)}%`
+                : "0%"
+            }
             sub="users who opened a store"
-            color="#60a5fa"
+            color="var(--brand-text)"
           />
         </div>
 
         {/* Storefronts Table */}
-        <div style={{
-          background: "var(--surface-800, #1a1a2e)",
-          border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
-          borderRadius: 16,
-          overflow: "hidden",
-        }}>
-          <div style={{ padding: "20px 28px", borderBottom: "1px solid var(--border-subtle, rgba(255,255,255,0.08))", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, fontFamily: "var(--font-outfit, Outfit, sans-serif)" }}>
+        <div
+          style={{
+            background: "var(--surface-900)",
+            border: "1px solid var(--border)",
+            borderRadius: 16,
+            overflow: "hidden",
+          }}
+        >
+          <div
+            style={{
+              padding: "clamp(14px, 2.5vw, 20px) clamp(16px, 3vw, 28px)",
+              borderBottom: "1px solid var(--border)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                fontSize: "clamp(1rem, 2.5vw, 1.125rem)",
+                fontWeight: 700,
+                fontFamily: "var(--font-display)",
+              }}
+            >
               Latest Storefronts
             </h2>
-            <span style={{ fontSize: 13, color: "var(--text-secondary, #9ca3af)", background: "var(--surface-700, rgba(255,255,255,0.05))", padding: "4px 12px", borderRadius: 999 }}>
+            <span
+              style={{
+                fontSize: 13,
+                color: "var(--text-secondary)",
+                background: "var(--surface-850)",
+                padding: "4px 12px",
+                borderRadius: 999,
+                whiteSpace: "nowrap",
+              }}
+            >
               {storesTotal} total
             </span>
           </div>
 
-          {storefronts.length === 0 ? (
-            <div style={{ padding: "48px 28px", textAlign: "center", color: "var(--text-secondary, #9ca3af)" }}>
-              {stats === null ? "Loading storefronts..." : "No storefronts yet"}
+          {storefrontsError ? (
+            <div
+              style={{
+                padding: "40px 20px",
+                textAlign: "center",
+                color: "var(--danger-text)",
+                fontSize: 14,
+              }}
+              role="status"
+            >
+              {storefrontsError}
+            </div>
+          ) : storefronts.length === 0 ? (
+            <div
+              style={{
+                padding: "40px 20px",
+                textAlign: "center",
+                color: "var(--text-secondary)",
+                fontSize: 14,
+              }}
+            >
+              {stats === null ? "Loading storefronts…" : "No storefronts yet"}
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+              <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse" }}>
                 <thead>
-                  <tr style={{ borderBottom: "1px solid var(--border-subtle, rgba(255,255,255,0.06))" }}>
-                    {["Store", "Subdomain", "Merchant", "Products", "Created"].map(h => (
-                      <th key={h} style={{ padding: "12px 20px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-secondary, #9ca3af)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                        {h}
-                      </th>
-                    ))}
+                  <tr style={{ borderBottom: "1px solid var(--border)" }}>
+                    {["Store", "Subdomain", "Merchant", "Products", "Created"].map(
+                      (h) => (
+                        <th
+                          key={h}
+                          style={{
+                            padding: "12px 16px",
+                            textAlign: "left",
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: "var(--text-secondary)",
+                            textTransform: "uppercase",
+                            letterSpacing: "0.06em",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {h}
+                        </th>
+                      )
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {storefronts.map((s, i) => (
-                    <tr key={s.id} style={{ borderBottom: i < storefronts.length - 1 ? "1px solid var(--border-subtle, rgba(255,255,255,0.04))" : "none" }}>
-                      <td style={{ padding: "14px 20px", fontSize: 14, fontWeight: 600 }}>
-                        <a href={s.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--brand-400, #f97316)", textDecoration: "none" }}>
+                    <tr
+                      key={s.id}
+                      style={{
+                        borderBottom:
+                          i < storefronts.length - 1
+                            ? "1px solid var(--border)"
+                            : "none",
+                      }}
+                    >
+                      <td
+                        style={{
+                          padding: "14px 16px",
+                          fontSize: 14,
+                          fontWeight: 600,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        <a
+                          href={s.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            color: "var(--brand-text)",
+                            textDecoration: "none",
+                          }}
+                        >
                           {s.name}
                         </a>
                       </td>
-                      <td style={{ padding: "14px 20px", fontSize: 13 }}>
-                        <code style={{ background: "rgba(255,255,255,0.06)", padding: "3px 8px", borderRadius: 6, fontSize: 12 }}>
+                      <td style={{ padding: "14px 16px", fontSize: 13 }}>
+                        <code
+                          style={{
+                            background: "var(--surface-850)",
+                            padding: "3px 8px",
+                            borderRadius: 6,
+                            fontSize: 12,
+                            overflowWrap: "anywhere",
+                          }}
+                        >
                           {s.subdomain}
                         </code>
                       </td>
-                      <td style={{ padding: "14px 20px", fontSize: 13, color: "var(--text-secondary, #9ca3af)" }}>{s.merchant}</td>
-                      <td style={{ padding: "14px 20px", fontSize: 13, color: "var(--text-secondary, #9ca3af)" }}>{s.product_count}</td>
-                      <td style={{ padding: "14px 20px", fontSize: 12, color: "var(--text-secondary, #9ca3af)" }}>
-                        {new Date(s.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      <td
+                        style={{
+                          padding: "14px 16px",
+                          fontSize: 13,
+                          color: "var(--text-secondary)",
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {s.merchant}
+                      </td>
+                      <td
+                        style={{
+                          padding: "14px 16px",
+                          fontSize: 13,
+                          color: "var(--text-secondary)",
+                        }}
+                      >
+                        {s.product_count}
+                      </td>
+                      <td
+                        style={{
+                          padding: "14px 16px",
+                          fontSize: 12,
+                          color: "var(--text-secondary)",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {new Date(s.created_at).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </td>
                     </tr>
                   ))}
@@ -230,7 +718,15 @@ export function LiveDashboard() {
           )}
         </div>
 
-        <div style={{ marginTop: 24, textAlign: "center", fontSize: 12, color: "var(--text-secondary, #9ca3af)", opacity: 0.5 }}>
+        <div
+          style={{
+            marginTop: 24,
+            textAlign: "center",
+            fontSize: 12,
+            color: "var(--text-secondary)",
+            opacity: 0.7,
+          }}
+        >
           Auto-refreshes every 3 seconds
         </div>
       </div>

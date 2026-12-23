@@ -789,7 +789,7 @@ export default function StoreTemplateDetailPage() {
                       <div
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))",
                           gap: 10,
                         }}
                       >
@@ -880,7 +880,7 @@ export default function StoreTemplateDetailPage() {
                     padding: 0,
                     margin: 0,
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                     gap: 9,
                   }}
                 >

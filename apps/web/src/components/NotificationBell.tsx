@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNotificationStore, AppNotification } from "@/stores/notifications";
 import { toast } from "@/lib/toast";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { useAuthStore } from "@/stores/auth";
 import { teamApi } from "@/lib/api";
 
@@ -71,7 +72,7 @@ function NotifCard({ n, onRespond }: { n: AppNotification; onRespond: () => void
       toast.success(action === "accept" ? "Invite accepted! You can now manage the store." : "Invite declined.");
       onRespond();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Something went wrong.");
+      toast.error(apiErrorMessage(err, "Something went wrong. Please try again."));
     } finally {
       setActing(null);
     }
@@ -82,7 +83,7 @@ function NotifCard({ n, onRespond }: { n: AppNotification; onRespond: () => void
       onClick={() => !n.is_read && markOneRead(n.id)}
       style={{
         padding: "14px 16px",
-        background: n.is_read ? "white" : s.bg,
+        background: n.is_read ? "var(--surface-900)" : s.bg,
         borderLeft: `3px solid ${n.is_read ? "transparent" : s.border.replace("rgba", "rgba").replace("0.2", "0.6")}`,
         borderBottom: "1px solid var(--border)",
         cursor: "default",
@@ -181,6 +182,32 @@ export default function NotificationBell() {
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
+      <style>{`
+        .notif-panel {
+          position: absolute;
+          top: calc(100% + 10px);
+          right: 0;
+          width: min(400px, calc(100vw - 24px));
+          max-height: min(540px, calc(100dvh - 84px));
+          background: var(--surface-900);
+          border: 1px solid var(--border);
+          box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+          z-index: 1000;
+          display: flex;
+          flex-direction: column;
+          animation: fadeIn 0.15s ease;
+        }
+        @media (max-width: 520px) {
+          .notif-panel {
+            position: fixed;
+            top: calc(var(--header-height, 64px) + 6px);
+            left: 10px;
+            right: 10px;
+            width: auto;
+            max-height: calc(100dvh - var(--header-height, 64px) - 20px);
+          }
+        }
+      `}</style>
       {/* Bell button */}
       <button
         onClick={handleOpen}
@@ -212,16 +239,7 @@ export default function NotificationBell() {
 
       {/* Panel */}
       {open && (
-        <div style={{
-          position: "absolute", top: "calc(100% + 10px)", right: 0,
-          width: 400, maxHeight: 540,
-          background: "var(--surface-900)",
-          border: "1px solid var(--border)",
-          boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
-          zIndex: 1000,
-          display: "flex", flexDirection: "column",
-          animation: "fadeIn 0.15s ease",
-        }}>
+        <div className="notif-panel">
           {/* Header */}
           <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
             <div>

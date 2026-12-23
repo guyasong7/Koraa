@@ -6,6 +6,7 @@ import SmoothScroll from "@/components/SmoothScroll";
 import KoraaLogo from "@/components/KoraaLogo";
 import { RAILS } from "@/components/RailLogos";
 import "./landing.css";
+import { absoluteUrl, SITE_NAME, SITE_URL } from "@/lib/site";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Facebook02Icon,
@@ -33,8 +34,9 @@ export const metadata: Metadata = {
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  name: "Koraa",
-  url: "https://koraa.cm",
+  "@id": `${SITE_URL}/#software`,
+  name: SITE_NAME,
+  url: SITE_URL,
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   description:
@@ -47,9 +49,10 @@ const jsonLd = {
   },
   creator: {
     "@type": "Organization",
-    name: "Koraa",
-    url: "https://koraa.cm",
-    logo: "https://koraa.cm/koraa-logo.png",
+    "@id": `${SITE_URL}/#organization`,
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: `${SITE_URL}/koraa-logo.png`,
     contactPoint: {
       "@type": "ContactPoint",
       email: "support@koraa.cm",
@@ -62,13 +65,14 @@ const jsonLd = {
 const siteLinksSearchBox = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "Koraa",
-  url: "https://koraa.cm",
+  "@id": `${SITE_URL}/#website`,
+  name: SITE_NAME,
+  url: SITE_URL,
   description:
     "The e-commerce platform built for Cameroonian businesses. Create your online store, accept mobile money, and sell anywhere.",
   potentialAction: {
     "@type": "SearchAction",
-    target: "https://koraa.cm/showcase?q={search_term_string}",
+    target: `${absoluteUrl("/showcase")}?q={search_term_string}`,
     "query-input": "required name=search_term_string",
   },
 };
@@ -83,6 +87,7 @@ const FOOTER_COLUMNS = [
       { label: "Payments", href: "/#payments" },
       { label: "Pricing", href: "/#pricing" },
       { label: "Domains", href: "/domains" },
+      { label: ".CM domains", href: "/domains/cm" },
       { label: "Templates", href: "/templates" },
       { label: "Showcase", href: "/showcase" },
     ],

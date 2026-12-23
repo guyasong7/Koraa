@@ -80,7 +80,7 @@ def _camoo_error(exc: Exception, action: str, *, domain=None, order=None, user=N
         status_code = 503
         code = "unavailable"
     elif isinstance(exc, CamooRejected):
-        message = str(exc) or "The registrar rejected this request."
+        message = "The registrar rejected this request. Please check the details and try again."
         status_code = 400
         code = "rejected"
     elif isinstance(exc, ImproperlyConfigured):
@@ -91,6 +91,12 @@ def _camoo_error(exc: Exception, action: str, *, domain=None, order=None, user=N
         message = "The registrar request failed."
         status_code = 502
         code = "error"
+    logger.warning(
+        "Camoo %s failed (%s): %s",
+        action,
+        type(exc).__name__,
+        exc,
+    )
     log_activity(
         user,
         f"{action}.failed",
@@ -98,7 +104,7 @@ def _camoo_error(exc: Exception, action: str, *, domain=None, order=None, user=N
         order=order,
         success=False,
         message=message,
-        detail={"error": str(exc)[:500]},
+        detail={"error_type": type(exc).__name__},
     )
     return DomainServiceError(message, status_code=status_code, code=code)
 

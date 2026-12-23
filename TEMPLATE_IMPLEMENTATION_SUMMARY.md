@@ -523,7 +523,7 @@ Track these after launch:
 **Questions?** Check these docs:
 - TEMPLATE_SYSTEM_ARCHITECTURE.md (full design)
 - TEMPLATE_IMPLEMENTATION_ROADMAP.md (8-week plan)
-- API docs: /api/docs/ (Swagger UI)
+- API docs: owner/staff only under `/api/docs/` (Swagger UI); public callers get 404
 
 ---
 

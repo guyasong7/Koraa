@@ -58,5 +58,8 @@ def sync_prices() -> dict:
         rows = pricing.sync_prices(force=True)
     except Exception as exc:  # noqa: BLE001 — beat logs the failure and retries tomorrow
         logger.warning("domains.sync_prices failed: %s", exc)
-        return {"synced": 0, "error": str(exc)[:300]}
+        return {
+            "synced": 0,
+            "error": "Domain price sync failed. Please check the server logs.",
+        }
     return {"synced": len(rows)}

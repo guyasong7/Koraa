@@ -84,9 +84,15 @@ def apply_markup(cost) -> Decimal:
     try:
         base = Decimal(str(cost))
     except (InvalidOperation, TypeError, ValueError) as exc:
-        raise DomainPricingError(f"Invalid cost price {cost!r}") from exc
+        logger.warning("Invalid domain cost price: %r", cost)
+        raise DomainPricingError(
+            "A domain price could not be calculated. Please try again shortly."
+        ) from exc
     if base < 0:
-        raise DomainPricingError("Domain cost price cannot be negative.")
+        logger.warning("Negative domain cost price: %r", cost)
+        raise DomainPricingError(
+            "A domain price could not be calculated. Please try again shortly."
+        )
     public = base * (Decimal("1") + markup_percent() / Decimal("100"))
     return public.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 

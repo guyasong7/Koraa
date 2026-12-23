@@ -419,9 +419,13 @@ export default function DashboardPage() {
         /* ── Bento grid ── */
         .overview-bento {
           display: grid;
-          grid-template-columns: 1fr 340px;
+          grid-template-columns: minmax(0, 1fr) 340px;
           grid-template-rows: auto auto;
           gap: 16px;
+          min-width: 0;
+        }
+        .overview-bento > * {
+          min-width: 0;
         }
         .bento-chart {
           grid-column: 1 / 2;
@@ -429,6 +433,8 @@ export default function DashboardPage() {
           border: 1px solid var(--border);
           border-radius: 14px;
           padding: 22px 24px;
+          min-width: 0;
+          overflow: hidden;
         }
         .bento-stores {
           grid-column: 1 / 2;
@@ -436,6 +442,7 @@ export default function DashboardPage() {
           border: 1px solid var(--border);
           border-radius: 14px;
           padding: 20px;
+          min-width: 0;
         }
         .bento-actions {
           grid-column: 2 / 3;
@@ -445,6 +452,7 @@ export default function DashboardPage() {
           border-radius: 14px;
           padding: 20px;
           align-self: start;
+          min-width: 0;
         }
         .bento-upgrade {
           grid-column: 2 / 3;
@@ -453,6 +461,7 @@ export default function DashboardPage() {
           border-radius: 14px;
           padding: 22px;
           align-self: start;
+          min-width: 0;
         }
 
         /* ── Store card ── */
@@ -511,7 +520,7 @@ export default function DashboardPage() {
             grid-template-columns: repeat(2, 1fr);
           }
           .overview-bento {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
           }
           .bento-chart,
           .bento-stores,
@@ -524,6 +533,9 @@ export default function DashboardPage() {
         @media (max-width: 640px) {
           .overview-shell {
             padding: 16px;
+          }
+          .bento-chart {
+            padding: 18px 16px;
           }
           .stat-strip {
             grid-template-columns: repeat(2, 1fr);

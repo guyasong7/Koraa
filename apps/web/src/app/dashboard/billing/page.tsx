@@ -7,6 +7,7 @@ import {
   CONTACT_SALES_PLAN, POPULAR_PLAN, formatXaf, planBullets,
 } from "@/lib/planCopy";
 import PurchaseDialog from "./PurchaseDialog";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { toast } from "@/lib/toast";
 import { useQuery } from "@tanstack/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -174,8 +175,8 @@ export default function BillingPage() {
       await refetchSub();
       setConfirmingDowngrade(false);
       toast.success("You are now on the Free plan.");
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Could not switch to the Free plan.");
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Could not switch to the Free plan."));
     } finally {
       setLoading(null);
     }
@@ -258,7 +259,7 @@ export default function BillingPage() {
           <HugeiconsIcon icon={Loading03Icon} size={28} className="spin" color="var(--brand-500)" />
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 20 }}>
           {plans.map(plan => {
             const chrome = PLAN_CHROME[plan.key] ?? { color: "#6b7280", icon: ShieldIcon, cta: "Choose plan" };
             const isCurrentPlan = currentPlan === plan.key;

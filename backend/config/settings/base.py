@@ -291,6 +291,11 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    # JSON only: the HTML browsable API enumerates every route and exposes
+    # forms for public endpoints, which is operator surface we do not ship.
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+    ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
@@ -387,11 +392,23 @@ CORS_ALLOW_CREDENTIALS = True
 # ──────────────────────────────────────────────────────────────────────────────
 # drf-spectacular (API Docs)
 # ──────────────────────────────────────────────────────────────────────────────
+# Optional comma-separated allowlist narrowing API docs/schema access to
+# specific owner email addresses. Empty means every active staff/admin user.
+API_DOCS_ALLOWED_EMAILS = env.list("API_DOCS_ALLOWED_EMAILS", default=[])
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Koraa API",
     "DESCRIPTION": "Template-driven ecommerce storefront SaaS for African businesses.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Private operator docs: never generate a public/anonymous schema subset,
+    # and only allow JWT or a Django admin session belonging to the owner.
+    "SERVE_PUBLIC": False,
+    "SERVE_PERMISSIONS": ["apps.accounts.access.IsApiDocsOwner"],
+    "SERVE_AUTHENTICATION": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ],
     "COMPONENT_SPLIT_REQUEST": True,
     "ENUM_NAME_OVERRIDES": {
         "StoreStatusEnum": "apps.stores.models.Store.Status",

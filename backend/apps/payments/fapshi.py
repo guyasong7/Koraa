@@ -89,6 +89,16 @@ class FapshiRejected(FapshiError):
     """
 
 
+class FapshiValidationRejected(FapshiRejected):
+    """A local, shopper-correctable rejection raised before any HTTP call.
+
+    Only these messages (currently the mobile-money number checks in
+    ``normalise_msisdn``) are written for a shopper and safe to echo back.
+    Gateway responses — credentials, IP allowlists, account setup — stay in
+    ``FapshiRejected`` and must be replaced with fixed copy by callers.
+    """
+
+
 class FapshiUnavailable(FapshiError):
     """We could not get an answer (timeout, connection error, 5xx, unparseable body).
 
@@ -111,6 +121,42 @@ class FapshiRateLimited(FapshiUnavailable):
     Callers that poll on a user's behalf should serve their stored state rather
     than surfacing this — see the note on the status cache in ``payment_status``.
     """
+
+
+#: Fixed customer-facing fallback when Fapshi refuses a payment attempt.
+DEFAULT_REJECTION_MESSAGE = (
+    "The payment could not be started. Check your Mobile Money details and "
+    "try again, or contact support if this continues."
+)
+
+
+def public_rejection_message(
+    exc: Exception, *, default: str = DEFAULT_REJECTION_MESSAGE
+) -> str:
+    """Safe copy for a browser after a ``FapshiRejected``.
+
+    Local validation errors (``FapshiValidationRejected``) already contain
+    shopper-facing copy. Everything else may carry raw gateway text — invalid
+    credentials, an IP allowlist miss, account activation state — which belongs
+    in server logs only. Log the raw error and return fixed copy instead.
+    """
+    if isinstance(exc, FapshiValidationRejected):
+        return str(exc)
+    logger.warning("Fapshi rejected a request: %s", exc)
+    raw = str(exc or "").lower()
+    if any(token in raw for token in ("phone", "msisdn", "mobile money number", "mobile number")):
+        return (
+            "Use a valid Cameroonian Mobile Money number that is registered "
+            "for MTN MoMo or Orange Money, such as 670 00 00 00."
+        )
+    if "insufficient" in raw or "balance" in raw:
+        return (
+            "The payment was declined. Check your Mobile Money balance and "
+            "try again."
+        )
+    if "amount" in raw or "minimum" in raw:
+        return "This payment amount cannot be processed. Please contact support."
+    return default
 
 
 # ── Status vocabulary ────────────────────────────────────────────────────────
@@ -351,22 +397,22 @@ def normalise_msisdn(raw: str) -> str:
     """
     text = (raw or "").strip()
     if not text:
-        raise FapshiRejected("A mobile money number is required.")
+        raise FapshiValidationRejected("A mobile money number is required.")
 
     try:
         # Region "CM" so a bare local number parses; an explicit +237 still wins.
         parsed = phonenumbers.parse(text, "CM")
     except phonenumbers.NumberParseException as exc:
-        raise FapshiRejected(
+        raise FapshiValidationRejected(
             "Enter a valid mobile money number, such as 6 70 00 00 00."
         ) from exc
 
     if parsed.country_code != 237:
-        raise FapshiRejected(
+        raise FapshiValidationRejected(
             "Mobile money payments only work with Cameroonian numbers (+237)."
         )
     if not phonenumbers.is_valid_number(parsed):
-        raise FapshiRejected(
+        raise FapshiValidationRejected(
             "Enter a valid Cameroonian mobile number, such as 6 70 00 00 00."
         )
 
@@ -375,7 +421,7 @@ def normalise_msisdn(raw: str) -> str:
     # (2xx) parse as valid but cannot hold a mobile money wallet, so they are
     # refused here rather than by Fapshi.
     if len(national) != 9 or not national.startswith("6"):
-        raise FapshiRejected(
+        raise FapshiValidationRejected(
             "That is not a mobile number. Mobile money needs an MTN or Orange "
             "line, which is nine digits starting with 6."
         )

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 
 import { paymentApi, type BillingCycle } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { formatXaf } from "@/lib/planCopy";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -61,9 +62,10 @@ export default function PurchaseDialog({
 
       setStage({ kind: "redirecting" });
       window.location.href = res.data.payment_url;
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const body = err?.response?.data;
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const body = (err as { response?: { data?: { settled?: boolean; payment_status?: string } } })
+        ?.response?.data;
 
       if (status === 409) {
         if (body?.settled && body?.payment_status === "paid") {
@@ -71,21 +73,28 @@ export default function PurchaseDialog({
           onActivated();
           return;
         }
-        setStage({ kind: "failed", reason: body?.error || "A plan payment is already in progress." });
+        setStage({
+          kind: "failed",
+          reason: apiErrorMessage(err, "A plan payment is already in progress."),
+        });
         return;
       }
 
       if (status === 503) {
         toast.error(
-          body?.error || "We cannot reach the payment provider. Please try again in a moment.",
+          apiErrorMessage(
+            err,
+            "We cannot reach the payment provider. Please try again in a moment."
+          ),
         );
         setStage({ kind: "form" });
         return;
       }
 
-      const message =
-        body?.error || body?.detail ||
-        "That payment was refused. Please try again.";
+      const message = apiErrorMessage(
+        err,
+        "That payment was refused. Please try again."
+      );
       toast.error(message);
       setStage({ kind: "failed", reason: message });
     }

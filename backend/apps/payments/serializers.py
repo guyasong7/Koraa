@@ -43,6 +43,14 @@ class SubscriptionChargeRequestSerializer(serializers.Serializer):
         try:
             return fapshi.normalise_msisdn(raw)
         except fapshi.FapshiRejected as exc:
-            # The message names what is wrong with the number and is written for
-            # a person to read; see ``normalise_msisdn``.
-            raise serializers.ValidationError(str(exc)) from exc
+            # Local validation errors carry shopper-facing copy; anything else
+            # is mapped to fixed copy so raw gateway details cannot leak.
+            raise serializers.ValidationError(
+                fapshi.public_rejection_message(
+                    exc,
+                    default=(
+                        "Enter a valid Cameroonian Mobile Money number, such as "
+                        "6 70 00 00 00."
+                    ),
+                )
+            ) from exc

@@ -26,6 +26,7 @@ from apps.payments.fapshi import (
     STATUS_SUCCESSFUL,
     direct_pay,
     payment_status,
+    public_rejection_message,
 )
 from apps.themes.models import Template, TemplatePurchase
 
@@ -215,22 +216,25 @@ def initiate_template_purchase(
             message=f"Koraa template: {template.name}"[:200],
         )
     except FapshiRejected as exc:
+        logger.warning("Template purchase %s payment rejected: %s", purchase.id, exc)
+        public_error = public_rejection_message(exc)
         txn.status = "failed"
         txn.fapshi_status = "REJECTED"
         metadata = dict(txn.metadata or {})
-        metadata["error"] = str(exc)[:300]
+        metadata["error"] = f"Payment rejected: {public_error}"[:300]
         txn.metadata = metadata
         txn.save(update_fields=["status", "fapshi_status", "metadata", "updated_at"])
         purchase.status = TemplatePurchase.Status.FAILED
         purchase.save(update_fields=["status"])
-        raise TemplatePurchaseError(f"Payment rejected: {exc}") from exc
+        raise TemplatePurchaseError(f"Payment rejected: {public_error}") from exc
     except (FapshiUnavailable, FapshiError) as exc:
         # The charge may or may not exist. Leave both rows pending/unresolved;
         # resending could take the buyer's money twice.
+        logger.warning("Template purchase %s payment outcome unknown: %s", purchase.id, exc)
         txn.status = "pending"
         metadata = dict(txn.metadata or {})
         metadata["unresolved"] = True
-        metadata["error"] = str(exc)[:300]
+        metadata["error"] = "Payment gateway did not respond; outcome unknown."
         txn.metadata = metadata
         txn.save(update_fields=["status", "metadata", "updated_at"])
         purchase.status = TemplatePurchase.Status.PENDING

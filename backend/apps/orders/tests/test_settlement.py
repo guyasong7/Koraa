@@ -369,7 +369,11 @@ class TestPayoutFailures:
         # The buyer's payment stands regardless — their money did arrive.
         assert order.payment_status == Order.PaymentStatus.PAID
         assert order.payout_status == Order.PayoutStatus.FAILED
-        assert "invalid number" in order.payout_error
+        assert order.payout_error == (
+            "The payout was rejected. Please check the merchant payout "
+            "details and try again."
+        )
+        assert "invalid number" not in order.payout_error.lower()
 
     def test_an_unreachable_fapshi_leaves_the_payout_unknown(self, monkeypatch):
         """Not FAILED: the request may have landed before the connection died.

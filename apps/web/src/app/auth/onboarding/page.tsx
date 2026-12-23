@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
 import { merchantApi } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import KoraaLogo from "@/components/KoraaLogo";
 import { toast } from "@/lib/toast";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -139,13 +140,8 @@ export default function OnboardingPage() {
         );
       } catch {}
       setTimeout(() => router.push("/dashboard"), 2000);
-    } catch (err: any) {
-      const data = err?.response?.data || {};
-      const msg = data.non_field_errors?.[0]
-        || data.business_name?.[0]
-        || data.detail
-        || (typeof data === 'string' ? data : "Something went wrong.");
-      toast.error(msg);
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Something went wrong. Please try again."));
     } finally {
       setLoading(false);
     }

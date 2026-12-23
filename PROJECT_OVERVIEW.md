@@ -621,7 +621,7 @@ fa8c15c fix: surface email delivery errors instead of silently swallowing them
 
 ## Support & Documentation
 
-- **API Docs:** `https://api.koraa.cm/api/docs/` (Swagger UI)
+- **API Docs:** owner-only (staff/superuser/admin); anonymous callers get 404
 - **Deployment Guide:** `docs/DEPLOYMENT.md`
 - **Customization Plan:** `storefront_customization_plan.md`
 - **Django Admin:** `https://api.koraa.cm/admin/`

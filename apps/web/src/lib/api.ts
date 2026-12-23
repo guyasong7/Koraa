@@ -567,6 +567,8 @@ export interface UserProfile {
   avatar_url?: string;
   role: "merchant" | "shopper" | "staff" | "admin";
   is_verified: boolean;
+  is_staff?: boolean;
+  is_superuser?: boolean;
   is_pro?: boolean;
   has_merchant?: boolean;
   merchant_tier?: string;
@@ -1876,6 +1878,25 @@ export interface DomainContactUpdateData {
 export interface DomainWhoisResult {
   domain: string;
   whois: unknown;
+}
+
+/**
+ * Live domain price list for server-rendered marketing pages.
+ *
+ * Like `getPlanCatalogue`, this returns `null` when the backend is unreachable
+ * so a build without a running API still succeeds; the client-side fetch on
+ * mount fills the table in.
+ */
+export async function getDomainPrices(): Promise<DomainPriceList | null> {
+  try {
+    const res = await fetch(`${serverApiBase()}/domains/prices/`, {
+      next: { revalidate: 900 },
+    });
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
 }
 
 export const domainApi = {

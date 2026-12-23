@@ -490,10 +490,10 @@ class ProductAIAutoFillView(generics.GenericAPIView):
                 {"detail": "AI returned malformed data. Please try again."},
                 status=http_status.HTTP_500_INTERNAL_SERVER_ERROR
             )
-        except Exception as exc:
+        except Exception:
             logger.error(f"AI auto-fill failed:\n{traceback.format_exc()}")
             return Response(
-                {"detail": f"AI generation failed: {str(exc)}"},
+                {"detail": "AI generation failed. Please try again."},
                 status=http_status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 

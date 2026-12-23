@@ -93,22 +93,17 @@ def _external_ref(order: DomainOrder) -> str:
 def _rejection_message(exc: Exception) -> str:
     """Customer-facing copy for a payment rejection.
 
-    Raw gateway responses stay in transaction metadata and logs. Customers only
-    see an actionable message, with phone-specific problems named as such.
+    Raw gateway responses stay in logs and server-side diagnostics. Customers
+    only see fixed, actionable copy; local number-validation messages are the
+    one exception because they are written here and contain no provider text.
     """
-    raw = str(exc)
-    lowered = raw.lower()
-    if "phone" in lowered or "msisdn" in lowered or "mobile money number" in lowered:
-        return (
-            "Use a valid Cameroonian Mobile Money number that is registered "
-            "for MTN MoMo or Orange Money, such as 670 00 00 00."
-        )
-    if raw.startswith("Fapshi "):
-        return (
+    return fapshi.public_rejection_message(
+        exc,
+        default=(
             "The payment service could not start this Mobile Money charge. "
             "Please try again later or contact support."
-        )
-    return raw
+        ),
+    )
 
 
 def _order_payload(
@@ -217,7 +212,7 @@ def initiate_order_payment(order_id, user, phone_number: str) -> dict:
     try:
         fapshi.normalise_msisdn(phone_number)
     except FapshiRejected as exc:
-        raise DomainPaymentError(str(exc), status_code=400) from exc
+        raise DomainPaymentError(_rejection_message(exc), status_code=400) from exc
 
     external_ref = _external_ref(order)
     txn = PaymentTransaction.objects.create(
@@ -261,17 +256,17 @@ def initiate_order_payment(order_id, user, phone_number: str) -> dict:
     except FapshiRejected as exc:
         raw_error = str(exc)
         logger.warning("Domain order %s payment rejected: %s", order.id, raw_error)
+        public_error = _rejection_message(exc)
+        order_error = f"Payment rejected: {public_error}"[:2000]
         txn.status = "failed"
         txn.fapshi_status = "REJECTED"
         metadata = dict(txn.metadata or {})
-        metadata["error"] = raw_error[:300]
+        metadata["error"] = order_error[:300]
         txn.metadata = metadata
         txn.save(update_fields=["status", "fapshi_status", "metadata", "updated_at"])
         order.status = DomainOrder.Status.FAILED
         order.failed_at = timezone.now()
-        order.error_message = (
-            f"Payment rejected: {_rejection_message(exc)}"
-        )[:2000]
+        order.error_message = order_error
         order.save(
             update_fields=["status", "failed_at", "error_message", "updated_at"]
         )
@@ -286,10 +281,11 @@ def initiate_order_payment(order_id, user, phone_number: str) -> dict:
     except (FapshiUnavailable, FapshiError) as exc:
         # The charge may or may not exist. Leave the row pending/unresolved and
         # never send a second charge automatically.
+        logger.warning("Domain order %s payment outcome unknown: %s", order.id, exc)
         txn.status = "pending"
         metadata = dict(txn.metadata or {})
         metadata["unresolved"] = True
-        metadata["error"] = str(exc)[:300]
+        metadata["error"] = "Payment gateway did not respond; outcome unknown."
         txn.metadata = metadata
         txn.save(update_fields=["status", "metadata", "updated_at"])
         order.status = DomainOrder.Status.AWAITING_PAYMENT

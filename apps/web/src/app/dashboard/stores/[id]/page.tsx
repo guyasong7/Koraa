@@ -5,6 +5,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth";
 import { storeApi } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import Link from "next/link";
 import { toast } from "@/lib/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -57,8 +58,8 @@ export default function StoreDetailPage() {
       toast.success("Store deleted successfully.");
       router.replace("/dashboard/stores");
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Failed to delete store.");
+    onError: (err: unknown) => {
+      toast.error(apiErrorMessage(err, "Failed to delete store."));
     }
   });
 
@@ -205,7 +206,7 @@ export default function StoreDetailPage() {
         </div>
 
         {/* Quick links grid */}
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(auto-fit, minmax(220px, 1fr))", gap: isMobile ? 10 : 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: isMobile ? 10 : 16 }}>
           {QUICK_LINKS.map(({ label, href, icon, desc }) => (
             <Link
               key={href}

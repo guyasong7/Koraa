@@ -157,9 +157,12 @@ docker compose -f infrastructure/docker/docker-compose.prod.yml \
   --env-file .env.prod ps
 
 curl -I https://koraa.cm                 # 200, marketing site
-curl -I https://api.koraa.cm/api/schema/ # 200, API
+curl -I https://api.koraa.cm/api/health/ # 200, API health
 curl -I http://koraa.cm                  # 301 to https
 ```
+
+API schema and docs (`/api/schema/`, `/api/docs/`, `/api/redoc/`) are
+owner-only and return 404 to anonymous callers.
 
 Then check in a browser that TLS is trusted on both `https://koraa.cm` and
 some `https://anything.koraa.cm` — the second is what proves the wildcard

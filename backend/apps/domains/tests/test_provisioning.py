@@ -198,7 +198,11 @@ class TestProvisionRegister:
         )
         result = provisioning.provision_order(order.id)
         assert result.status == DomainOrder.Status.PROVISIONING_FAILED
-        assert "no registrant contact" in result.error_message.lower()
+        assert result.error_message == (
+            "The registrar rejected this order. Please check the domain "
+            "details or contact support."
+        )
+        assert "registrant contact" not in result.error_message.lower()
         assert result.metadata["retryable"] is False
 
 
@@ -281,7 +285,11 @@ class TestProvisionTransferAndRenew:
         )
         result = provisioning.provision_order(order.id)
         assert result.status == DomainOrder.Status.PROVISIONING_FAILED
-        assert "registrar id" in result.error_message
+        assert result.error_message == (
+            "The registrar rejected this order. Please check the domain "
+            "details or contact support."
+        )
+        assert "registrar id" not in result.error_message.lower()
         assert result.metadata["retryable"] is False
 
 
@@ -293,7 +301,11 @@ class TestProvisionFailuresAndRetry:
         result = provisioning.provision_order(order.id)
 
         assert result.status == DomainOrder.Status.PROVISIONING_FAILED
-        assert "Domain already taken" in result.error_message
+        assert result.error_message == (
+            "The registrar rejected this order. Please check the domain "
+            "details or contact support."
+        )
+        assert "Domain already taken" not in result.error_message
         assert result.metadata["retryable"] is False
         assert result.metadata["last_outcome"] == "rejected"
         assert result.provisioning_attempts == 1

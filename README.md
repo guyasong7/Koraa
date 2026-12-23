@@ -63,7 +63,7 @@ python manage.py runserver
 ```
 
 Backend runs at: **http://localhost:8000**
-API docs: **http://localhost:8000/api/docs/**
+API documentation is owner-only: sign in as a staff/superuser/admin account, then open `/api/schema/`, `/api/docs/`, or `/api/redoc/`. Anonymous and non-owner requests return 404.
 
 ### 3. Dashboard setup
 

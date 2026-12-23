@@ -218,7 +218,7 @@ function StatRow({ children }: { children: React.ReactNode }) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
         gap: 12,
         marginBottom: 20,
       }}
@@ -582,7 +582,7 @@ function TrafficTab({ data, multi }: { data: TrafficReport; multi: boolean }) {
         <TrafficChart data={chart} />
       </Panel>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 20 }}>
         <Panel title="Most-visited pages">
           <Breakdown
             head={["Page", "Views"]}
@@ -855,7 +855,7 @@ function SalesTab({ data, multi }: { data: SalesReport; multi: boolean }) {
         <OrdersChart data={chart} />
       </Panel>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 20 }}>
         <Panel title="By payment status">
           <div style={{ overflowX: "auto" }}>
             <table className="table">

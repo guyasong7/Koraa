@@ -18,6 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import {
   blueprintApi,
   storefrontApi,
@@ -322,13 +323,10 @@ export default function BlueprintWizard() {
     try {
       await blueprintApi.apply(storeId, { category, palette, pairing, style_kit: styleKit, sections });
       router.push(`/dashboard/stores/${storeId}/settings`);
-    } catch (e: any) {
-      const detail = e?.response?.data;
-      const first =
-        typeof detail === "object" && detail
-          ? Object.values(detail).flat()[0]
-          : null;
-      setApplyError(typeof first === "string" ? first : "Could not apply your blueprint. Please try again.");
+    } catch (e: unknown) {
+      setApplyError(
+        apiErrorMessage(e, "Could not apply your blueprint. Please try again.")
+      );
       setApplying(false);
     }
   };

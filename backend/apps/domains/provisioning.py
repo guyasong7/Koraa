@@ -253,12 +253,13 @@ def _complete_order(order_id, result: dict, *, message: str = "") -> DomainOrder
         order.failed_at = None
         order.error_message = ""
         metadata = dict(order.metadata or {})
+        default_message = f"{order.kind.title()} completed for {order.domain}."
         metadata.update(
             {
                 "last_outcome": "ok",
                 "retryable": False,
                 "ambiguous": False,
-                "provisioned_message": message or result.get("message") or "",
+                "provisioned_message": (message or default_message)[:500],
                 "completed_at": now.isoformat(),
             }
         )
@@ -282,11 +283,7 @@ def _complete_order(order_id, result: dict, *, message: str = "") -> DomainOrder
             order=order,
             action="order.provisioned",
             success=True,
-            message=(
-                message
-                or result.get("message")
-                or f"{order.kind.title()} completed for {order.domain}."
-            )[:2000],
+            message=(message or default_message)[:2000],
             detail={"camoo_order_id": camoo_id},
         )
         connect_to_store = bool((order.metadata or {}).get("connect_to_store"))
@@ -477,14 +474,20 @@ def provision_order(order_id, *, force: bool = False) -> DomainOrder:
         else:  # pragma: no cover - choices are enforced on creation
             raise CamooRejected("Unknown order kind.")
     except CamooRejected as exc:
+        logger.warning(
+            "Camoo rejected provisioning for order %s: %s", order.id, exc
+        )
         return _fail_order(
             order.id,
-            message=str(exc) or "The registrar rejected this order.",
+            message=(
+                "The registrar rejected this order. Please check the domain "
+                "details or contact support."
+            ),
             retryable=False,
             ambiguous=False,
             outcome="rejected",
         )
-    except ImproperlyConfigured as exc:
+    except ImproperlyConfigured:
         return _fail_order(
             order.id,
             message=(
@@ -496,6 +499,9 @@ def provision_order(order_id, *, force: bool = False) -> DomainOrder:
             outcome="configuration",
         )
     except CamooUnavailable as exc:
+        logger.warning(
+            "Camoo did not confirm provisioning for order %s: %s", order.id, exc
+        )
         return _fail_order(
             order.id,
             message=(
@@ -507,9 +513,15 @@ def provision_order(order_id, *, force: bool = False) -> DomainOrder:
             outcome="unavailable",
         )
     except CamooError as exc:
+        logger.warning(
+            "Unexpected Camoo error provisioning order %s: %s", order.id, exc
+        )
         return _fail_order(
             order.id,
-            message=f"Registrar error: {exc}",
+            message=(
+                "The registrar returned an unexpected response. We will check "
+                "this order again; you have not been charged again."
+            ),
             retryable=True,
             ambiguous=True,
             outcome="unavailable",

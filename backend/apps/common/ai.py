@@ -24,7 +24,7 @@ from decouple import config
 logger = logging.getLogger(__name__)
 
 API_URL = config("AI_API_URL", default="https://emtf.aipm9527.site/v1/chat/completions")
-API_KEY = config("AI_API_KEY", default="sk-zugUfL82dTq9LKhJ7YtmaySxIwonTemDccg4RHFBAorL5XZM")
+API_KEY = config("AI_API_KEY", default="")
 API_MODEL = config("AI_API_MODEL", default="claude-sonnet-5")
 
 #: A reply that starts by discussing the request instead of answering it.

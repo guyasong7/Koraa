@@ -5,6 +5,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import KoraaLogo from "@/components/KoraaLogo";
 import { authApi } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowRight02Icon,
@@ -59,13 +60,11 @@ function ResetPasswordContent() {
       setDone(true);
       setTimeout(() => router.push("/auth/login"), 1800);
     } catch (err: unknown) {
-      const data = (err as { response?: { data?: Record<string, unknown> } })?.response?.data;
-      const first = data
-        ? Object.values(data).flat().find((v) => typeof v === "string")
-        : undefined;
       setError(
-        (first as string) ??
+        apiErrorMessage(
+          err,
           "That reset link is invalid or has expired. Request a new one."
+        )
       );
     } finally {
       setBusy(false);

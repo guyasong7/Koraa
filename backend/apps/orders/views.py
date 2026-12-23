@@ -313,7 +313,7 @@ class StorefrontOrderChargeView(APIView):
             logger.warning("Fapshi refused the charge for order %s: %s", order.id, exc)
             return Response(
                 {
-                    "error": str(exc),
+                    "error": fapshi.public_rejection_message(exc),
                     "order_id": str(order.id),
                     "charge_accepted": False,
                 },

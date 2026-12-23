@@ -12,7 +12,7 @@ Updated Koraa's AI autofill feature to use your custom Claude API endpoint with 
 **Updated Defaults:**
 ```python
 API_URL = "https://emtf.aipm9527.site/v1/chat/completions"
-API_KEY = "sk-zugUfL82dTq9LKhJ7YtmaySxIwonTemDccg4RHFBAorL5XZM"
+API_KEY = "your-api-key-here"
 API_MODEL = "claude-sonnet-4-5"  # Primary model
 ```
 
@@ -32,7 +32,7 @@ AI_CHAT_MODELS = "claude-opus-4-6"    # Fallback for chat tasks
 
 **Updated Variables:**
 ```bash
-AI_API_KEY=sk-zugUfL82dTq9LKhJ7YtmaySxIwonTemDccg4RHFBAorL5XZM
+AI_API_KEY=your-api-key-here
 AI_API_URL=https://emtf.aipm9527.site/v1/chat/completions
 AI_API_MODEL=claude-sonnet-4-5
 AI_VISION_MODELS=claude-opus-4-6

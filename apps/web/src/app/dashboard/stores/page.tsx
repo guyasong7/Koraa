@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth";
 import { storeApi, Store, StoreCreateData } from "@/lib/api";
+import { apiErrorMessage, parseApiError } from "@/lib/apiErrors";
 import { storefrontHost, storefrontUrl } from "@/lib/rootDomain";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
@@ -139,21 +140,21 @@ function StoreCard({ store, onPublish, onUnpublish, onDelete }: {
       </div>
 
       {/* Actions */}
-      <div style={{ display: "flex", gap: 8, flexShrink: 0, marginTop: 8 }}>
-        <Link href={`/dashboard/stores/${store.id}`} className="btn btn-secondary" style={{ flex: 1, fontSize: 14, padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: "10px" }}>
+      <div className="store-card-actions" style={{ display: "flex", gap: 8, flexShrink: 0, marginTop: 8 }}>
+        <Link href={`/dashboard/stores/${store.id}`} className="btn btn-secondary store-card-action" style={{ fontSize: 14, padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: "10px" }}>
           <HugeiconsIcon icon={Settings01Icon} size={15} /> Manage
         </Link>
         {store.status !== "published" ? (
-          <button onClick={() => onPublish(store.id)} className="btn btn-primary" style={{ flex: 1, fontSize: 14, padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: "10px" }}>
+          <button onClick={() => onPublish(store.id)} className="btn btn-primary store-card-action" style={{ fontSize: 14, padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: "10px" }}>
             <HugeiconsIcon icon={FlashIcon} size={15} fill="white" /> Publish
           </button>
         ) : (
-          <button onClick={() => onUnpublish(store.id)} className="btn btn-secondary" style={{ flex: 1, fontSize: 14, padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: "10px" }}>
+          <button onClick={() => onUnpublish(store.id)} className="btn btn-secondary store-card-action" style={{ fontSize: 14, padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: "10px" }}>
             <HugeiconsIcon icon={WifiOff01Icon} size={15} /> Unpublish
           </button>
         )}
         {!isShared && (
-          <button onClick={() => onDelete(store)} className="btn btn-secondary" style={{ padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "10px", color: "#ef4444", borderColor: "transparent", background: "rgba(239,68,68,0.1)" }} title="Delete store">
+          <button onClick={() => onDelete(store)} className="btn btn-secondary store-card-delete" style={{ padding: "10px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "10px", color: "#ef4444", borderColor: "transparent", background: "rgba(239,68,68,0.1)" }} title="Delete store">
             <HugeiconsIcon icon={Delete02Icon} size={16} />
           </button>
         )}
@@ -195,14 +196,12 @@ function CreateStoreModal({ onClose }: { onClose: () => void }) {
       toast.success(`🎉 "${store.name}" created successfully!`);
       onClose();
     },
-    onError: (err: any) => {
-      const data = err?.response?.data;
-      if (data && typeof data === "object") {
-        const errs: Record<string, string> = {};
-        Object.entries(data).forEach(([k, v]) => { errs[k] = Array.isArray(v) ? v[0] : String(v); });
-        setErrors(errs);
+    onError: (err: unknown) => {
+      const parsed = parseApiError(err, "Failed to create store.");
+      if (Object.keys(parsed.fieldErrors).length > 0) {
+        setErrors(parsed.fieldErrors);
       } else {
-        toast.error(err?.response?.data?.detail || "Failed to create store.");
+        setErrors({ detail: parsed.message });
       }
     },
   });
@@ -363,8 +362,8 @@ function DeleteStoreModal({ store, onClose }: { store: Store; onClose: () => voi
       toast.success(`Store "${store.name}" has been deleted.`);
       onClose();
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Failed to delete store.");
+    onError: (err: unknown) => {
+      toast.error(apiErrorMessage(err, "Failed to delete store."));
     }
   });
 
@@ -527,7 +526,7 @@ export default function StoresPage() {
             )}
           </div>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))", gap: 20 }}>
             {stores.map(store => (
               <StoreCard
                 key={store.id}
@@ -540,6 +539,25 @@ export default function StoresPage() {
           </div>
         )}
       </div>
+
+      <style>{`
+        .store-card-actions > * { min-width: 0; }
+        .store-card-actions .store-card-action {
+          flex: 1;
+          white-space: nowrap;
+        }
+        @media (max-width: 380px) {
+          .store-card-actions {
+            flex-wrap: wrap;
+          }
+          .store-card-actions .store-card-action {
+            flex: 1 1 100%;
+          }
+          .store-card-actions .store-card-delete {
+            margin-left: auto;
+          }
+        }
+      `}</style>
 
       {showModal && <CreateStoreModal onClose={() => setShowModal(false)} />}
       {storeToDelete && <DeleteStoreModal store={storeToDelete} onClose={() => setStoreToDelete(null)} />}

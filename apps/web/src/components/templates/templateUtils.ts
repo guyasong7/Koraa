@@ -58,30 +58,6 @@ export function templateAuthorName(
   );
 }
 
-export function apiErrorMessage(err: unknown, fallback: string): string {
-  const anyErr = err as any;
-  const data = anyErr?.response?.data;
-  if (typeof data === "string" && data.trim()) return data.trim();
-  if (data && typeof data === "object") {
-    if (typeof data.detail === "string" && data.detail.trim()) {
-      return data.detail.trim();
-    }
-    if (typeof data.error === "string" && data.error.trim()) {
-      return data.error.trim();
-    }
-    for (const value of Object.values(data)) {
-      if (typeof value === "string" && value.trim()) return value.trim();
-      if (Array.isArray(value) && typeof value[0] === "string") {
-        return value[0];
-      }
-    }
-  }
-  if (anyErr?.message === "Network Error") {
-    return "Could not reach Koraa. Check your connection and try again.";
-  }
-  return fallback;
-}
-
 export function previewUrlFor(storeId: string): string {
   const token =
     typeof window !== "undefined" ? localStorage.getItem("koraa_access") : null;

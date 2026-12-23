@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter, useSearchParams, useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { storeApi, productApi, categoryApi, Category } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
 import { DigitalFilesPanel, ServiceEnquiryPanel } from "@/components/DigitalDelivery";
@@ -213,9 +214,8 @@ export default function EditProductPage() {
         sku: data.sku || prev.sku,
       }));
       toast.success("Form auto-filled by AI!", { id: loadingToast });
-    } catch (err: any) {
-      const msg = err?.response?.data?.detail || "AI auto-fill failed.";
-      toast.error(msg, { id: loadingToast });
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "AI auto-fill failed."), { id: loadingToast });
     } finally {
       setAiLoading(false);
     }
@@ -254,9 +254,11 @@ export default function EditProductPage() {
     for (const file of pendingFiles) {
       try {
         await productApi.uploadFile(storeId, productId, file);
-      } catch (err: any) {
+      } catch (err: unknown) {
         failed.push(file);
-        toast.error(err?.response?.data?.detail || `Failed to upload ${file.name}`);
+        toast.error(
+          apiErrorMessage(err, `Failed to upload ${file.name}`)
+        );
       }
     }
     setPendingFiles(failed);
@@ -298,9 +300,8 @@ export default function EditProductPage() {
       }
       toast.success("Product updated!");
     },
-    onError: (err: any) => {
-      const msg = err?.response?.data?.detail || Object.values(err?.response?.data ?? {})[0] || "Failed to update product.";
-      toast.error(Array.isArray(msg) ? msg[0] : String(msg));
+    onError: (err: unknown) => {
+      toast.error(apiErrorMessage(err, "Failed to update product."));
     },
   });
 
@@ -318,8 +319,8 @@ export default function EditProductPage() {
       await productApi.delete(storeId, productId);
       toast.success("Product deleted successfully");
       router.push(`/dashboard/products?store=${storeId}`);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to delete product");
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Failed to delete product."));
     }
   };
 
@@ -356,7 +357,7 @@ export default function EditProductPage() {
         </div>
       </div>
 
-      <div className="products-new-grid" style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 24px", display: "grid", gridTemplateColumns: "1fr 340px", gap: 24, alignItems: "start" }}>
+      <div className="products-new-grid" style={{ maxWidth: 1100, margin: "0 auto", padding: "clamp(18px, 4vw, 28px) clamp(14px, 4vw, 24px)", display: "grid", gridTemplateColumns: "1fr 340px", gap: 24, alignItems: "start" }}>
         
         {/* LEFT COLUMN */}
         <div>
@@ -599,7 +600,7 @@ export default function EditProductPage() {
         </div>
       </div>
 
-      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 10, background: "var(--surface-900)", borderTop: "1px solid var(--border)", padding: "12px 24px", display: "flex", justifyContent: "flex-end", gap: 10 }} className="mobile-action-bar">
+      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 10, background: "var(--surface-900)", borderTop: "1px solid var(--border)", padding: "12px clamp(14px, 4vw, 24px)", display: "flex", justifyContent: "flex-end", gap: 10 }} className="mobile-action-bar">
         <button className="btn btn-secondary" onClick={() => handleSave("draft")} disabled={isPending}>
           {isPending ? <HugeiconsIcon icon={Loading03Icon} size={14} className="spin" /> : <HugeiconsIcon icon={FloppyDiskIcon} size={14} />} Save
         </button>

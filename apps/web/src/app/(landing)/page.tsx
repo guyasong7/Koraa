@@ -152,7 +152,7 @@ const FAQS = [
   },
   {
     q: "Can I use a domain I already own?",
-    a: "Yes, on every plan including the free one. Connect a domain you already have, or search for and register a new one from the domains page.",
+    a: "Yes, on every plan including the free one. Connect a domain you already have, or search for and register a new one from the domains page — including .cm domains for businesses in Cameroon.",
   },
   {
     q: "How do my customers pay?",

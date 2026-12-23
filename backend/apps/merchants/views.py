@@ -545,10 +545,21 @@ class MerchantStartVerificationView(APIView):
             )
         except idswyft.IdswyftConfigurationError as exc:
             logger.error("Idswyft configuration error: %s", exc)
-            return Response({"error": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            return Response(
+                {
+                    "error": (
+                        "Identity verification is not configured right now. "
+                        "Please contact support."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         except idswyft.IdswyftAPIError as exc:
             logger.exception("Idswyft initialization failed for merchant %s", merchant.id)
-            return Response({"error": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+            return Response(
+                {"error": "Identity verification could not be started. Please try again shortly."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
 
         result["verification_status"] = identity.verification_status
         return Response(result, status=status.HTTP_200_OK)
@@ -617,12 +628,21 @@ class PhoneSendOTPView(APIView):
         ok, sms_resp = send_sms(to=phone, message=message)
 
         if not ok:
+            logger.warning(
+                "Camoo SMS OTP send failed for user %s: %s",
+                request.user.pk,
+                sms_resp,
+            )
             # Gateway errors nest code/message under "sms" (code is a string
             # there, an int on success); local failures — missing credentials,
             # timeout, connection error — return a flat {"error": ...}.
-            sms_block = sms_resp.get("sms") or {}
+            sms_block = sms_resp.get("sms") if isinstance(sms_resp, dict) else {}
+            if not isinstance(sms_block, dict):
+                sms_block = {}
             sms_code = str(sms_block.get("code") or "")
-            gateway_msg = sms_block.get("message") or sms_resp.get("error")
+            gateway_msg = sms_block.get("message") or (
+                sms_resp.get("error") if isinstance(sms_resp, dict) else ""
+            )
 
             # Camoo answers 500 when the sender ID is still pending approval or
             # the account has no credit — its own text says nothing useful.
@@ -632,9 +652,9 @@ class PhoneSendOTPView(APIView):
                     "pending approval on the gateway, or the account has insufficient credit."
                 )
             else:
-                user_msg = gateway_msg or "Unknown gateway error"
+                user_msg = "SMS could not be sent right now. Please try again shortly."
             return Response(
-                {"error": user_msg, "detail": sms_resp},
+                {"error": user_msg},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 

@@ -670,7 +670,9 @@ class TestOwnedDomainsAPI:
         assert restored.data["status"] == RegisteredDomain.Status.ACTIVE
         resend = auth_client.post(f"{API}/{domain.id}/resend-verification/")
         assert resend.status_code == 200
-        assert resend.data["result"]["message"] == "sent"
+        assert resend.data["detail"] == "Verification email requested."
+        assert resend.data["result"] == {"requested": True}
+        assert "sent" not in str(resend.data).lower()
 
     def test_management_rejected_maps_400(self, auth_client, user, camoo_fake):
         domain = make_domain(user, "example.cm")

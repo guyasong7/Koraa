@@ -67,6 +67,87 @@ export default function AIChatWidget() {
         .ai-msg-markdown li:last-child { margin-bottom: 0; }
         .ai-msg-markdown strong { font-weight: 700; }
         .ai-msg-markdown a { color: inherit; text-decoration: underline; }
+        .ai-msg-markdown { overflow-wrap: anywhere; word-break: break-word; }
+        .ai-chat-panel {
+          position: fixed;
+          bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+          right: 24px;
+          width: min(350px, calc(100vw - 32px));
+          height: min(500px, calc(100dvh - 116px - env(safe-area-inset-bottom, 0px)));
+          background: var(--surface-900);
+          border: 1px solid var(--border);
+          box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+          z-index: 9999;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+        }
+        .ai-chat-bubble {
+          position: fixed;
+          bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+          right: 24px;
+          width: 50px;
+          height: 50px;
+          background: var(--brand-solid);
+          color: var(--on-brand-solid);
+          border: none;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          /* Was a violet shadow under an ochre button. Mixed from the
+             button's own fill so the two can never drift apart again. */
+          box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-solid) 32%, transparent);
+          z-index: 9999;
+          transition: transform 0.2s;
+        }
+        .ai-chat-close {
+          background: transparent;
+          border: none;
+          color: white;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          padding: 0;
+        }
+        .ai-chat-msg {
+          padding: 10px 14px;
+          font-size: 13px;
+          line-height: 1.5;
+          max-width: 82%;
+          min-width: 0;
+        }
+        .ai-chat-input {
+          flex: 1;
+          min-width: 0;
+          width: 100%;
+          padding: 10px 14px;
+          border: 1px solid var(--border);
+          font-size: 13px;
+          outline: none;
+          color: var(--text-primary);
+          background: var(--surface);
+        }
+        @media (max-width: 480px) {
+          .ai-chat-panel {
+            left: 12px;
+            right: 12px;
+            bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+            width: auto;
+            height: min(500px, calc(100dvh - 96px - env(safe-area-inset-bottom, 0px)));
+          }
+          .ai-chat-bubble {
+            right: 16px;
+            bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+          }
+          .ai-chat-input {
+            font-size: 16px; /* keeps iOS from zooming the page on focus */
+          }
+        }
       `}</style>
       <AnimatePresence>
         {isOpen && (
@@ -75,20 +156,7 @@ export default function AIChatWidget() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ duration: 0.2 }}
-            style={{
-              position: "fixed",
-              bottom: 80,
-              right: 24,
-              width: 350,
-              height: 500,
-              background: "var(--surface-900)",
-              border: "1px solid var(--border)",
-              boxShadow: "0 10px 40px rgba(0,0,0,0.1)",
-              zIndex: 9999,
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden"
-            }}
+            className="ai-chat-panel"
           >
             {/* Header */}
             <div style={{ background: "var(--brand-600)", padding: "16px", display: "flex", justifyContent: "space-between", alignItems: "center", color: "white" }}>
@@ -96,7 +164,11 @@ export default function AIChatWidget() {
                 <HugeiconsIcon icon={BotIcon} size={20} />
                 <span style={{ fontWeight: 600, fontSize: 14 }}>Koraa AI Assistant</span>
               </div>
-              <button onClick={() => setIsOpen(false)} style={{ background: "transparent", border: "none", color: "white", cursor: "pointer", display: "flex" }}>
+              <button
+                onClick={() => setIsOpen(false)}
+                className="ai-chat-close"
+                aria-label="Close chat"
+              >
                 <HugeiconsIcon icon={Cancel01Icon} size={18} />
               </button>
             </div>
@@ -108,14 +180,10 @@ export default function AIChatWidget() {
                   <div style={{ width: 28, height: 28, borderRadius: 0, background: msg.role === "user" ? "var(--surface-700)" : "white", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     {msg.role === "user" ? <HugeiconsIcon icon={UserIcon} size={14} color="var(--text-secondary)" /> : <HugeiconsIcon icon={BotIcon} size={14} color="var(--brand-600)" />}
                   </div>
-                  <div className="ai-msg-markdown" style={{
+                  <div className="ai-msg-markdown ai-chat-msg" style={{
                     background: msg.role === "user" ? "var(--brand-600)" : "#ffffff",
                     color: msg.role === "user" ? "#ffffff" : "#1a1a1a",
-                    padding: "10px 14px",
                     border: msg.role === "user" ? "none" : "1px solid #e5e7eb",
-                    fontSize: 13,
-                    lineHeight: 1.5,
-                    maxWidth: "80%"
                   }}>
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
                       {msg.content}
@@ -144,7 +212,8 @@ export default function AIChatWidget() {
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => e.key === "Enter" && handleSend()}
-                style={{ flex: 1, padding: "10px 14px", border: "1px solid var(--border)", fontSize: 13, outline: "none", color: "var(--text-primary)" }}
+                className="ai-chat-input"
+                aria-label="Message Koraa AI"
               />
               <button
                 onClick={handleSend}
@@ -164,26 +233,8 @@ export default function AIChatWidget() {
 
       <button
         onClick={() => setIsOpen(!isOpen)}
-        style={{
-          position: "fixed",
-          bottom: 24,
-          right: 24,
-          width: 50,
-          height: 50,
-          background: "var(--brand-solid)",
-          color: "var(--on-brand-solid)",
-          border: "none",
-          borderRadius: "50%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          cursor: "pointer",
-          /* Was a violet shadow under an ochre button. Mixed from the
-             button's own fill so the two can never drift apart again. */
-          boxShadow: "0 4px 12px color-mix(in srgb, var(--brand-solid) 32%, transparent)",
-          zIndex: 9999,
-          transition: "transform 0.2s"
-        }}
+        className="ai-chat-bubble"
+        aria-label={isOpen ? "Close AI chat" : "Open AI chat"}
         onMouseEnter={e => e.currentTarget.style.transform = "scale(1.05)"}
         onMouseLeave={e => e.currentTarget.style.transform = "scale(1)"}
       >

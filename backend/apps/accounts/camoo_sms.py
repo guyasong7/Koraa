@@ -56,7 +56,7 @@ def send_sms(to: str, message: str, sender: str | None = None) -> tuple[bool, di
         logger.error(
             "Camoo SMS not configured — set CAMOO_API_KEY and CAMOO_API_SECRET."
         )
-        return False, {"error": "Camoo SMS credentials not configured."}
+        return False, {"error": "SMS gateway is not configured."}
 
     headers = {
         "X-Api-Key":    api_key,
@@ -77,10 +77,10 @@ def send_sms(to: str, message: str, sender: str | None = None) -> tuple[bool, di
         data = response.json()
     except requests.Timeout:
         logger.warning("Camoo SMS request timed out for %s", to)
-        return False, {"error": "Gateway timeout"}
+        return False, {"error": "SMS gateway timed out."}
     except Exception as exc:
         logger.warning("Camoo SMS request failed for %s: %s", to, exc)
-        return False, {"error": str(exc)}
+        return False, {"error": "SMS gateway request failed."}
 
     # Success: HTTP 200 AND sms.code == 200 (integer in success, string in errors)
     sms_code = data.get("sms", {}).get("code")

@@ -81,12 +81,12 @@ function PanelShell({
   children: React.ReactNode;
 }) {
   return (
-    <div style={{ background: "var(--surface-900)", border: "1px solid var(--border)", marginBottom: 16 }}>
-      <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 10 }}>
+    <div style={{ background: "var(--surface-900)", border: "1px solid var(--border)", marginBottom: 16, minWidth: 0 }}>
+      <div style={{ padding: "clamp(12px, 3vw, 16px) clamp(14px, 4vw, 24px)", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 10 }}>
         <HugeiconsIcon icon={icon} size={16} color="var(--brand-600)" />
         <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>{title}</span>
       </div>
-      <div style={{ padding: 24 }}>{children}</div>
+      <div style={{ padding: "clamp(14px, 4vw, 24px)", minWidth: 0 }}>{children}</div>
     </div>
   );
 }

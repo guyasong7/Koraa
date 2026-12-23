@@ -1,7 +1,11 @@
 /**
- * Turns DRF/Django validation payloads into field-aware, human-readable
- * messages. Raw defaults such as "Ensure this field has no more than 2
- * characters." must never be surfaced to a customer.
+ * The one safe error mapper for every Koraa screen.
+ *
+ * Turns DRF/Django validation payloads and axios failures into readable,
+ * customer-facing copy. It never surfaces raw provider/exception text,
+ * HTTP status codes, or an axios `message` such as
+ * "Request failed with status code 500" — those are diagnostics for the
+ * server log, not for a shopper or merchant.
  */
 
 export type ParsedApiError = {
@@ -85,6 +89,38 @@ function addPeriod(text: string): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
+const MAX_SERVER_MESSAGE_LENGTH = 400;
+
+/**
+ * Server-supplied copy is only shown when it looks like a sentence written
+ * for a person. Provider payloads, stack traces, HTML error pages, status
+ * codes and exception dumps all fail this check and fall back to fixed copy.
+ */
+const UNSAFE_SERVER_MESSAGE = [
+  /<\s*\/?\s*(?:!doctype|html|head|body|script|style|pre|div|span|table)\b/i,
+  /\b(?:traceback|stack\s*trace|stacktrace)\b/i,
+  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|KeyError|ValueError|AttributeError|IntegrityError|OperationalError|Internal Server Error)\b/i,
+  /^\s*[A-Za-z]*Error\s*:/,
+  /\brequest failed with status code\b/i,
+  /\b(?:http(?:\/\d(?:\.\d)?)?|status(?:\s+code)?)\s*[:=]?\s*[1-5]\d{2}\b/i,
+  /\b(?:errno|econnrefused|econnreset|etimedout|enotfound|eai_again)\b/i,
+  /\bat\s+[\w.$<>]+\s*\([^)]*:\d+:\d+\)/,
+  /(?:^|[\s(])\/(?:[\w.-]+\/)+[\w.-]+\.(?:py|js|jsx|ts|tsx):\d+/,
+  /^\s*(?:<!doctype|<html\b)/i,
+];
+
+export function isSafeServerMessage(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  const text = raw.trim();
+  if (!text || text.length > MAX_SERVER_MESSAGE_LENGTH) return false;
+  if (/[\r\n\t]/.test(text)) return false;
+  return !UNSAFE_SERVER_MESSAGE.some((pattern) => pattern.test(text));
+}
+
+function safeServerText(raw: unknown): string | null {
+  return isSafeServerMessage(raw) ? addPeriod(raw.trim()) : null;
+}
+
 /**
  * Rewrites Django/DRF's generic default validation messages into specific,
  * actionable copy. Field-specific rules take priority over generic lengths.
@@ -94,6 +130,9 @@ export function humanizeFieldMessage(field: string, raw: string): string {
   if (!message) return "Check this field and try again.";
   const copy = FIELD_COPY[field];
   const label = labelFor(field) || "This field";
+  if (!isSafeServerMessage(message)) {
+    return copy?.hint ?? `Check ${label.toLowerCase()} and try again.`;
+  }
 
   const maxLength = /^Ensure this field has no more than (\d+) characters?\.?$/i.exec(message);
   if (maxLength) {
@@ -189,15 +228,31 @@ function flattenMessages(value: unknown): string[] {
   if (value && typeof value === "object") {
     return Object.values(value as Record<string, unknown>).flatMap(flattenMessages);
   }
-  if (value === null || value === undefined) return [];
-  return [String(value)];
+  // Booleans/numbers in an error body are status flags, never field copy.
+  return [];
 }
+
+const NON_FIELD_ERROR_KEYS = new Set([
+  "detail",
+  "error",
+  "errors",
+  "code",
+  "status",
+  "status_code",
+  "charge_accepted",
+  "payment_link",
+  "payment_status",
+  "reference",
+  "settled",
+  "message",
+  "scan_report",
+]);
 
 function fieldErrorsFromData(data: unknown): Record<string, string> {
   if (!data || typeof data !== "object" || Array.isArray(data)) return {};
   const errors: Record<string, string> = {};
   for (const [field, value] of Object.entries(data as Record<string, unknown>)) {
-    if (field === "detail" || field === "error" || field === "code") continue;
+    if (NON_FIELD_ERROR_KEYS.has(field)) continue;
     const rawMessages = flattenMessages(value);
     if (!rawMessages.length) continue;
     const messages = Array.from(
@@ -219,23 +274,24 @@ export function parseApiError(
   };
   const data = axiosLike?.response?.data;
 
-  if (typeof data === "string" && data.trim() && !/^<!doctype|^<html/i.test(data)) {
-    return { message: addPeriod(data.trim()), fieldErrors: {} };
+  if (typeof data === "string") {
+    const message = safeServerText(data);
+    if (message) return { message, fieldErrors: {} };
   }
 
   if (data && typeof data === "object" && !Array.isArray(data)) {
     const record = data as Record<string, unknown>;
-    const detail =
-      typeof record.detail === "string"
-        ? record.detail
-        : Array.isArray(record.detail)
-        ? flattenMessages(record.detail).join(" ")
-        : "";
-    if (detail.trim()) {
-      return { message: addPeriod(detail), fieldErrors: {} };
+    const detail = flattenMessages(record.detail)
+      .map(safeServerText)
+      .find(Boolean);
+    if (detail) {
+      return { message: detail, fieldErrors: {} };
     }
-    if (typeof record.error === "string" && record.error.trim()) {
-      return { message: addPeriod(record.error), fieldErrors: {} };
+    const error = flattenMessages(record.error)
+      .map(safeServerText)
+      .find(Boolean);
+    if (error) {
+      return { message: error, fieldErrors: {} };
     }
 
     const fieldErrors = fieldErrorsFromData(record);
@@ -251,18 +307,24 @@ export function parseApiError(
   }
 
   if (Array.isArray(data)) {
-    const messages = flattenMessages(data).map((m) =>
-      humanizeFieldMessage("non_field_errors", m)
-    );
+    const messages = flattenMessages(data)
+      .map((m) => humanizeFieldMessage("non_field_errors", m))
+      .filter(Boolean);
     if (messages.length) {
       return { message: messages.join(" "), fieldErrors: {} };
     }
   }
 
   const status = axiosLike?.response?.status;
-  if (status === 401 || status === 403) {
+  if (status === 401) {
     return {
       message: "Your session has expired. Please sign in again.",
+      fieldErrors: {},
+    };
+  }
+  if (status === 403) {
+    return {
+      message: "You do not have permission to do that.",
       fieldErrors: {},
     };
   }
@@ -283,14 +345,20 @@ export function parseApiError(
   }
 
   const rawMessage = typeof axiosLike?.message === "string" ? axiosLike.message : "";
-  if (/network error|failed to fetch|load failed/i.test(rawMessage)) {
+  if (
+    axiosLike?.code === "ERR_NETWORK" ||
+    /network error|failed to fetch|load failed/i.test(rawMessage)
+  ) {
     return {
       message:
         "We could not connect to the server. Check your internet connection and try again.",
       fieldErrors: {},
     };
   }
-  if (/timeout/i.test(rawMessage) || axiosLike?.code === "ECONNABORTED") {
+  if (
+    axiosLike?.code === "ECONNABORTED" ||
+    /timeout/i.test(rawMessage)
+  ) {
     return { message: "The request took too long. Please try again.", fieldErrors: {} };
   }
 

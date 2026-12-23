@@ -365,7 +365,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         <div className="dashboard-layout">
           {/* Header */}
           <header className="dashboard-header">
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div className="dashboard-header__left">
               <button
                 className="mobile-menu-btn"
                 onClick={() => setMobileOpen(true)}
@@ -374,39 +374,34 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               >
                 <HugeiconsIcon icon={Menu01Icon} size={22} />
               </button>
-              {/* Breadcrumb trail, ending in the page's own title */}
-              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+              <div className="dashboard-header__crumbs">
                 <Link
                   href="/dashboard"
+                  className="dash-crumb dash-crumb--root"
                   style={{ fontSize: 15, color: "var(--text-muted)", fontWeight: 500, textDecoration: "none", flexShrink: 0 }}
                 >
                   Koraa
                 </Link>
                 {crumbs.slice(0, -1).map((crumb) => (
                   <Fragment key={crumb.href}>
-                    <HugeiconsIcon icon={ArrowRight01Icon} size={15} color="var(--text-disabled)" style={{ flexShrink: 0 }} />
+                    <HugeiconsIcon icon={ArrowRight01Icon} size={15} color="var(--text-disabled)" style={{ flexShrink: 0 }} className="dash-crumb-sep dash-crumb--mid" />
                     <Link
                       href={crumb.href}
+                      className="dash-crumb dash-crumb--mid"
                       style={{ fontSize: 15, color: "var(--text-muted)", fontWeight: 500, textDecoration: "none", textTransform: "capitalize", whiteSpace: "nowrap" }}
                     >
                       {crumb.label}
                     </Link>
                   </Fragment>
                 ))}
-                <HugeiconsIcon icon={ArrowRight01Icon} size={15} color="var(--text-disabled)" style={{ flexShrink: 0 }} />
-                <h1
-                  style={{
-                    fontSize: 19, fontWeight: 700, margin: 0, color: "var(--text-primary)",
-                    textTransform: "capitalize", letterSpacing: "-0.01em",
-                    whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-                  }}
-                >
+                <HugeiconsIcon icon={ArrowRight01Icon} size={15} color="var(--text-disabled)" style={{ flexShrink: 0 }} className="dash-crumb-sep dash-crumb--final" />
+                <h1 className="dashboard-header__title" style={{ fontSize: 19, fontWeight: 700, margin: 0, color: "var(--text-primary)" }}>
                   {title}
                 </h1>
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+            <div className="dashboard-header__actions" style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
               {!user?.merchant_is_verified && (
                 <Link href="/dashboard/settings?tab=identity" className="verify-banner" style={{
                   display: "flex", alignItems: "center", gap: 5,

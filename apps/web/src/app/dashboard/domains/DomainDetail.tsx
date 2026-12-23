@@ -39,6 +39,7 @@ import {
   LoadingRow,
   ToneBadge,
 } from "./DomainUi";
+import { isSafeServerMessage } from "@/lib/apiErrors";
 import {
   apiError,
   domainStatusMeta,
@@ -833,10 +834,14 @@ function DnssecPanel({ domainId }: { domainId: string }) {
                 <ToneBadge tone="neutral">DNSSEC disabled</ToneBadge>
               )}
             </div>
-
-            {typeof status.error === "string" && (
+            {typeof status.error === "string" && isSafeServerMessage(status.error) && (
               <p className="dom-section-desc" style={{ margin: 0 }}>
                 Status unavailable: {status.error}
+              </p>
+            )}
+            {typeof status.error === "string" && !isSafeServerMessage(status.error) && (
+              <p className="dom-section-desc" style={{ margin: 0 }}>
+                Status unavailable right now. Please try again later.
               </p>
             )}
 
@@ -1451,7 +1456,7 @@ export default function DomainDetail({
         store_name: store?.name || prev.store_name,
       }));
       await Promise.resolve(onChanged());
-      toast.success(data.detail || "Domain connected to store.");
+      toast.success("Domain connected to store.");
     } catch (err) {
       const parsed = parseApiError(
         err,

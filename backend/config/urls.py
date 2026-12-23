@@ -4,13 +4,12 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from drf_spectacular.views import (
-    SpectacularAPIView,
-    SpectacularRedocView,
-    SpectacularSwaggerView,
-)
-
 from apps.health import health
+from config.views import (
+    OwnerOnlyRedocView,
+    OwnerOnlySchemaView,
+    OwnerOnlySwaggerView,
+)
 from apps.analytics.urls import merchant_patterns as analytics_merchant_patterns
 from apps.analytics.urls import public_patterns as analytics_public_patterns
 from apps.orders.urls import merchant_patterns as orders_merchant_patterns
@@ -65,10 +64,10 @@ urlpatterns = [
     # API
     path("api/v1/", include(api_v1_patterns)),
 
-    # API Schema & Docs
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
-    path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
+    # API Schema & Docs — owner-only; anonymous/non-owner callers get 404
+    path("api/schema/", OwnerOnlySchemaView.as_view(), name="schema"),
+    path("api/docs/", OwnerOnlySwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/redoc/", OwnerOnlyRedocView.as_view(url_name="schema"), name="redoc"),
 ]
 
 if settings.DEBUG:

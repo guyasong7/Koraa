@@ -1,12 +1,10 @@
 """
 Phone OTP API tests.
 
-Focus is the failure path of ``POST /merchants/phone/send-otp/``. The gateway
-error shape is easy to read wrongly: ``send_sms`` hands back Camoo's raw body,
-where ``code`` and ``message`` sit under ``sms`` (``code`` a string on errors,
-an int on success), while local failures — unset credentials, a timeout — never
-reach Camoo and return a flat ``{"error": ...}``. Reading ``code`` off the top
-level matches neither, so every failure collapsed to "Unknown gateway error".
+Focus is the failure path of ``POST /merchants/phone/send-otp/``. Camoo hands
+back its raw body; the view logs that server-side and answers with fixed,
+merchant-facing copy only. Raw provider codes, messages and response payloads —
+whether nested under ``sms`` or at the top level — must never reach the client.
 """
 
 import pytest
@@ -76,7 +74,7 @@ class TestPhoneSendOTPValidation:
 
 @pytest.mark.django_db
 class TestPhoneSendOTPGatewayErrors:
-    """The 502 body must name the real cause, never a generic fallback."""
+    """The 502 body must be fixed customer copy; raw gateway detail is logged only."""
 
     @pytest.mark.parametrize("code", ["500", 500])
     def test_pending_sender_id_is_explained(self, auth_client, monkeypatch, code):
@@ -98,9 +96,10 @@ class TestPhoneSendOTPGatewayErrors:
         assert PENDING_SENDER_HINT in response.data["error"]
         # The opaque gateway text must not reach the merchant.
         assert CAMOO_INTERNAL_ERROR not in response.data["error"]
+        assert "detail" not in response.data
+        assert "sms" not in response.data
 
-    def test_other_gateway_error_is_passed_through(self, auth_client, monkeypatch):
-        """A gateway message that actually says something is worth showing."""
+    def test_other_gateway_error_hides_raw_provider_detail(self, auth_client, monkeypatch):
         _stub_send_sms(
             monkeypatch,
             False,
@@ -111,9 +110,13 @@ class TestPhoneSendOTPGatewayErrors:
         )
 
         assert response.status_code == status.HTTP_502_BAD_GATEWAY
-        assert response.data["error"] == "Invalid credentials"
+        assert response.data == {
+            "error": "SMS could not be sent right now. Please try again shortly."
+        }
+        assert "Invalid credentials" not in str(response.data)
+        assert "401" not in str(response.data)
 
-    def test_local_failure_uses_flat_error_key(self, auth_client, monkeypatch):
+    def test_local_failure_uses_fixed_copy_without_raw_error(self, auth_client, monkeypatch):
         """Unset credentials never reach Camoo, so there is no ``sms`` block."""
         _stub_send_sms(
             monkeypatch, False, {"error": "Camoo SMS credentials not configured."}
@@ -123,19 +126,25 @@ class TestPhoneSendOTPGatewayErrors:
         )
 
         assert response.status_code == status.HTTP_502_BAD_GATEWAY
-        assert response.data["error"] == "Camoo SMS credentials not configured."
+        assert response.data == {
+            "error": "SMS could not be sent right now. Please try again shortly."
+        }
+        assert "credentials" not in str(response.data).lower()
 
-    def test_unparseable_response_falls_back(self, auth_client, monkeypatch):
-        """An empty body is the only case the generic message should cover."""
+    def test_unparseable_response_falls_back_to_fixed_copy(self, auth_client, monkeypatch):
         _stub_send_sms(monkeypatch, False, {})
         response = auth_client.post(
             SEND_OTP_URL, {"phone": "+237683140781"}, format="json"
         )
 
         assert response.status_code == status.HTTP_502_BAD_GATEWAY
-        assert response.data["error"] == "Unknown gateway error"
+        assert response.data == {
+            "error": "SMS could not be sent right now. Please try again shortly."
+        }
 
-    def test_null_sms_block_does_not_crash(self, auth_client, monkeypatch):
+    def test_null_sms_block_does_not_crash_or_echo_raw_error(
+        self, auth_client, monkeypatch
+    ):
         """``sms: null`` would raise on ``.get`` if the block were used raw."""
         _stub_send_sms(monkeypatch, False, {"sms": None, "error": "Gateway timeout"})
         response = auth_client.post(
@@ -143,4 +152,7 @@ class TestPhoneSendOTPGatewayErrors:
         )
 
         assert response.status_code == status.HTTP_502_BAD_GATEWAY
-        assert response.data["error"] == "Gateway timeout"
+        assert response.data == {
+            "error": "SMS could not be sent right now. Please try again shortly."
+        }
+        assert "timeout" not in str(response.data).lower()
