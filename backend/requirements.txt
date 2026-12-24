@@ -24,6 +24,8 @@ drf-spectacular==0.27.2
 
 # Security & Auth
 argon2-cffi==23.1.0
+# Fernet encryption for Meta access tokens/app secrets at rest (apps.ads.crypto)
+cryptography==50.0.1
 # Verifies Firebase ID tokens in accounts.views.SocialAuthView. Social login is
 # the app's only sign-in path, so these are required, not optional.
 google-auth==2.32.0

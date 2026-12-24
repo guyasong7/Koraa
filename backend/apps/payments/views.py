@@ -384,6 +384,14 @@ class PaymentCallbackView(APIView):
                 {"error": "This transaction belongs to a domain order."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if (tx.metadata or {}).get("ads_wallet_topup_id"):
+            # Ads wallet top-ups have their own settlement path and receipt
+            # contract (/ads/wallet/topups/<id>/); never let the plan
+            # settlement code touch them.
+            return Response(
+                {"error": "This transaction belongs to an Ads wallet top-up."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         result = self._current_state(tx)
         settled, payment_status = self._POLLING_STATE[result]
@@ -474,6 +482,14 @@ class FapshiWebhookView(APIView):
 
                 outcome = domain_payments.handle_domain_transaction(tx, trans_id)
                 logger.info("Fapshi webhook processed domain transaction %s: %s", trans_id, outcome)
+                return Response(outcome if isinstance(outcome, dict) else {"status": outcome})
+            if (tx.metadata or {}).get("ads_wallet_topup_id"):
+                # Ads wallet top-ups likewise settle through their own
+                # idempotent handler, never through subscription activation.
+                from apps.ads import payments as ads_payments
+
+                outcome = ads_payments.handle_ads_transaction(tx, trans_id)
+                logger.info("Fapshi webhook processed ads transaction %s: %s", trans_id, outcome.get("status"))
                 return Response(outcome if isinstance(outcome, dict) else {"status": outcome})
             result = settlement.settle_transaction(tx)
             logger.info("Fapshi webhook settled subscription %s as %s", trans_id, result)

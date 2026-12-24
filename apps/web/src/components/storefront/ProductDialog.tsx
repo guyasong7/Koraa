@@ -11,7 +11,7 @@
  * `QuickViewProvider` context in `shared.tsx`. That indirection is what lets a
  * layout's own bespoke card open it without importing this file.
  */
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useStorefront } from "../StorefrontProvider";
 import {
   StockNote,
@@ -32,11 +32,26 @@ export default function ProductDialog() {
   const action = useCardAction();
   const [shot, setShot] = useState(0);
 
+  // Close the dialog and remove the `?product=<slug>` deep-link parameter while
+  // leaving every other query parameter and the hash intact.
+  const dismiss = useCallback(() => {
+    close();
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("product")) return;
+    url.searchParams.delete("product");
+    window.history.replaceState(
+      null,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, [close]);
+
   useEffect(() => {
     if (!product) return;
     setShot(0);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") dismiss();
     };
     window.addEventListener("keydown", onKey);
     const previous = document.body.style.overflow;
@@ -45,7 +60,7 @@ export default function ProductDialog() {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [product, close]);
+  }, [product, dismiss]);
 
   if (!product) return null;
 
@@ -64,9 +79,9 @@ export default function ProductDialog() {
 
   return (
     <div className="sf-pd-wrap" role="dialog" aria-modal="true" aria-label={product.name}>
-      <div className="sf-pd-ov" onClick={close} />
+      <div className="sf-pd-ov" onClick={dismiss} />
       <div className="sf-pd">
-        <button className="sf-pd-x" onClick={close} aria-label="Close">
+        <button className="sf-pd-x" onClick={dismiss} aria-label="Close">
           <HugeiconsIcon icon={Cancel01Icon} size={18} />
         </button>
 
@@ -129,7 +144,7 @@ export default function ProductDialog() {
                 // Adding opens the cart drawer, so the dialog steps out of the
                 // way rather than stacking two panels on top of each other.
                 act.run(event);
-                if (!act.disabled) close();
+                if (!act.disabled) dismiss();
               }}
             >
               {act.kind === "enquire" ? <HugeiconsIcon icon={Mail01Icon} size={15} /> : <HugeiconsIcon icon={ShoppingBag03Icon} size={15} />}{" "}
@@ -137,7 +152,7 @@ export default function ProductDialog() {
             </button>
           )}
 
-          <button className="sf-pd-back" onClick={close}>
+          <button className="sf-pd-back" onClick={dismiss}>
             Keep browsing
           </button>
         </div>

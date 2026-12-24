@@ -31,6 +31,8 @@ import {
   Cancel01Icon,
   Alert02Icon,
   ChartColumnIcon,
+  Megaphone01Icon,
+  Settings02Icon,
 } from "@hugeicons/core-free-icons";
 
 /**
@@ -61,6 +63,7 @@ const NAV = [
   { label: "Orders",     href: "/dashboard/orders",     icon: ShoppingCart01Icon },
   { label: "Customers",  href: "/dashboard/customers",  icon: UserMultipleIcon },
   { label: "Analytics",  href: "/dashboard/analytics",  icon: ChartColumnIcon },
+  { label: "Ads",         href: "/dashboard/ads",         icon: Megaphone01Icon },
 ];
 
 const BOTTOM = [
@@ -91,12 +94,16 @@ const SEGMENT_LABELS: Record<string, string> = {
   enquiries: "Enquiries",
   "enquiry-form": "Enquiry Form",
   discounts: "Discounts",
+  ads: "Ads",
+  admin: "Admin",
   new: "New",
   verify: "Verify Identity",
 };
 
 /** Titles for routes where the last segment alone is not the page's name. */
 const ROUTE_TITLES: Array<[RegExp, string]> = [
+  [/^\/dashboard\/ads\/admin\/?$/, "Ads Admin Console"],
+  [/^\/dashboard\/ads\/?$/, "Ads"],
   [/^\/dashboard\/stores\/[^/]+\/settings$/, "Storefront Editor"],
   [/^\/dashboard\/stores\/[^/]+\/blueprint$/, "Design with Blueprint"],
   [/^\/dashboard\/stores\/[^/]+\/seo$/, "Search & SEO"],
@@ -151,14 +158,28 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   const { user, logout, isAuthenticated, fetchMe } = useAuthStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const isPlatformOwner = Boolean(
+    user &&
+      (user.is_superuser ||
+        user.is_staff ||
+        user.role === "admin" ||
+        user.role === "staff"),
+  );
 
   useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
     if (mounted && !isAuthenticated) router.replace("/auth/login");
     else if (mounted && !user) fetchMe();
-    else if (mounted && user && !user.has_merchant) router.replace("/auth/onboarding");
-  }, [mounted, isAuthenticated, user, fetchMe, router]);
+    else if (
+      mounted &&
+      user &&
+      !user.has_merchant &&
+      !(isPlatformOwner && pathname.startsWith("/dashboard/ads"))
+    ) {
+      router.replace("/auth/onboarding");
+    }
+  }, [mounted, isAuthenticated, user, fetchMe, router, isPlatformOwner, pathname]);
 
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
@@ -194,8 +215,18 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
     router.push("/auth/login");
   };
 
-  const isActive = (href: string) =>
-    href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
+  const isActive = (href: string) => {
+    if (href === "/dashboard") return pathname === "/dashboard";
+    // Seller Ads must not stay highlighted while on the admin console.
+    if (href === "/dashboard/ads") {
+      return (
+        pathname === "/dashboard/ads" ||
+        (pathname.startsWith("/dashboard/ads/") &&
+          !pathname.startsWith("/dashboard/ads/admin"))
+      );
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   if (!mounted) return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--surface)" }}>
@@ -205,6 +236,12 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   if (!isAuthenticated) return null;
 
   const { crumbs, title } = describeRoute(pathname);
+  const navItems = [
+    ...NAV,
+    ...(isPlatformOwner
+      ? [{ label: "Ads Admin", href: "/dashboard/ads/admin", icon: Settings02Icon }]
+      : []),
+  ];
 
   return (
     /* The data and notification providers wrap from here rather than from the
@@ -252,7 +289,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
             <p style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)", padding: "6px 22px 6px", letterSpacing: "0.05em", textTransform: "uppercase" }}>
               Navigation
             </p>
-            {NAV.map(({ label, href, icon }) => (
+            {navItems.map(({ label, href, icon }) => (
               <Link
                 key={href}
                 href={href}

@@ -67,6 +67,7 @@ LOCAL_APPS = [
     "apps.orders",
     "apps.analytics",
     "apps.stats",  # Launch dashboard: real-time user & storefront stats
+    "apps.ads",  # Koraa Ads: managed Meta advertising for sellers
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -323,6 +324,10 @@ REST_FRAMEWORK = {
         # but a shopper legitimately retries after mistyping a number, and each
         # attempt is one call.
         "checkout-pay": "12/minute",
+        # Koraa Ads: starting a Mobile Money top-up reaches Fapshi; submitting
+        # a request is cheap but creates an admin review item.
+        "ads-topup": "20/hour",
+        "ads-submit": "60/hour",
     },
 }
 
@@ -497,6 +502,22 @@ CELERY_BEAT_SCHEDULE = {
     "sync-domain-prices": {
         "task": "domains.sync_prices",
         "schedule": crontab(hour=3, minute=30),
+    },
+    #: Koraa Ads — settle wallet top-ups whose Fapshi webhook was lost.
+    "reconcile-ads-wallet-topups": {
+        "task": "ads.reconcile_wallet_topups",
+        "schedule": crontab(minute="13,43"),
+    },
+    #: Sync Meta insights, reconcile budgets against spend, enforce daily caps
+    #: and complete campaigns whose budget/end date is exhausted.
+    "sync-ads-campaign-reports": {
+        "task": "ads.sync_reports",
+        "schedule": crontab(minute="5,20,35,50"),
+    },
+    #: Verify the Meta token daily so expiry is visible before a launch fails.
+    "check-ads-meta-health": {
+        "task": "ads.check_meta_health",
+        "schedule": crontab(hour=6, minute=40),
     },
 }
 
@@ -693,3 +714,51 @@ IDSWYFT_API_KEY = env("IDSWYFT_API_KEY", default="")
 IDSWYFT_API_URL = env("IDSWYFT_API_URL", default="https://verify.koraa.cm/api")
 IDSWYFT_VERIFICATION_MODE = env("IDSWYFT_VERIFICATION_MODE", default="full")
 IDSWYFT_TIMEOUT = env.int("IDSWYFT_TIMEOUT", default=20)
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Koraa Ads (managed Meta advertising)
+# ──────────────────────────────────────────────────────────────────────────────
+#: Encrypts Meta access tokens/app secrets at rest. Generate with:
+#:   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+#: When empty, a key is derived from SECRET_KEY for development. Production
+#: should set a dedicated value so rotating SECRET_KEY does not orphan tokens.
+ADS_TOKEN_ENCRYPTION_KEY = env("ADS_TOKEN_ENCRYPTION_KEY", default="")
+ADS_ENABLED = env.bool("ADS_ENABLED", default=True)
+ADS_CURRENCY = env("ADS_CURRENCY", default="XAF")
+ADS_SERVICE_FEE_PERCENT = env.float("ADS_SERVICE_FEE_PERCENT", default=10.0)
+ADS_MIN_BUDGET_XAF = env.int("ADS_MIN_BUDGET_XAF", default=1000)
+ADS_MAX_BUDGET_XAF = env.int("ADS_MAX_BUDGET_XAF", default=50_000_000)
+ADS_MIN_TOPUP_XAF = env.int("ADS_MIN_TOPUP_XAF", default=500)
+ADS_MAX_TOPUP_XAF = env.int("ADS_MAX_TOPUP_XAF", default=10_000_000)
+ADS_MIN_DURATION_DAYS = env.int("ADS_MIN_DURATION_DAYS", default=1)
+ADS_MAX_DURATION_DAYS = env.int("ADS_MAX_DURATION_DAYS", default=90)
+ADS_MAX_IMAGE_MB = env.int("ADS_MAX_IMAGE_MB", default=10)
+ADS_MAX_VIDEO_MB = env.int("ADS_MAX_VIDEO_MB", default=100)
+ADS_DEFAULT_COUNTRY = env("ADS_DEFAULT_COUNTRY", default="CM")
+#: Run publishing synchronously in local development/tests when no worker is
+#: guaranteed. Production should leave this false and run Celery workers.
+ADS_PUBLISH_SYNCHRONOUS = env.bool("ADS_PUBLISH_SYNCHRONOUS", default=DEBUG)
+#: WhatsApp Status is gated by Meta eligibility. Never enable unless Meta has
+#: explicitly approved the ad account for the WhatsApp Status placement.
+ADS_WHATSAPP_STATUS_ENABLED = env.bool("ADS_WHATSAPP_STATUS_ENABLED", default=False)
+#: Allow admins to send wallet refunds through Fapshi payout. Disabled by
+#: default because it moves real money and requires the payout capability.
+ADS_ENABLE_REFUNDS = env.bool("ADS_ENABLE_REFUNDS", default=False)
+ADS_VIDEO_READY_TIMEOUT_SECONDS = env.int("ADS_VIDEO_READY_TIMEOUT_SECONDS", default=30)
+ADS_REPORT_SYNC_LIMIT = env.int("ADS_REPORT_SYNC_LIMIT", default=100)
+
+# Meta Graph / Business setup. Values here are fallbacks for configuration
+# fields left blank in the admin dashboard. Tokens are read at call time and
+# never serialized to clients.
+META_GRAPH_API_BASE_URL = env("META_GRAPH_API_BASE_URL", default="https://graph.facebook.com")
+META_GRAPH_API_VERSION = env("META_GRAPH_API_VERSION", default="v27.0")
+META_GRAPH_TIMEOUT_SECONDS = env.int("META_GRAPH_TIMEOUT_SECONDS", default=20)
+META_ACCESS_TOKEN = env("META_ACCESS_TOKEN", default="")
+META_APP_ID = env("META_APP_ID", default="")
+META_APP_SECRET = env("META_APP_SECRET", default="")
+META_BUSINESS_ID = env("META_BUSINESS_ID", default="")
+META_AD_ACCOUNT_ID = env("META_AD_ACCOUNT_ID", default="")
+META_PAGE_ID = env("META_PAGE_ID", default="")
+META_INSTAGRAM_USER_ID = env("META_INSTAGRAM_USER_ID", default="")
+META_WHATSAPP_IDENTITY_ID = env("META_WHATSAPP_IDENTITY_ID", default="")
+META_WHATSAPP_PHONE_NUMBER = env("META_WHATSAPP_PHONE_NUMBER", default="")

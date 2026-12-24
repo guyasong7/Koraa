@@ -7,7 +7,7 @@
  * a variant read `section.settings` (typed `Record<string, unknown>`) without
  * falling back to `any` the way the original section components did.
  */
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useCartCount, useCartStore } from "../../stores/cart";
 import { useStorefrontTracker } from "../../lib/analytics";
 import { useStorefront } from "../StorefrontProvider";
@@ -240,10 +240,35 @@ const QuickViewCtx = createContext<QuickViewState | null>(null);
 
 export function QuickViewProvider({ children }: { children: React.ReactNode }) {
   const [product, setProduct] = useState<StorefrontProduct | null>(null);
+  const { products } = useStorefront();
+  const open = useCallback((p: StorefrontProduct) => setProduct(p), []);
+  const close = useCallback(() => setProduct(null), []);
+
+  // `?product=<slug>` opens that product in the quick-view dialog. A Koraa
+  // storefront is a single page with no per-product route, so this query is the
+  // shareable deep link (used by Koraa Ads destinations). Read it on mount and
+  // on browser navigation; leave the rest of the URL untouched and let
+  // ProductDialog strip only `product` when the shopper closes the dialog.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const openFromUrl = () => {
+      const slug = new URLSearchParams(window.location.search).get("product");
+      if (!slug) return;
+      const match = (products ?? []).find((item) => item.slug === slug);
+      if (match) setProduct(match);
+    };
+    openFromUrl();
+    window.addEventListener("popstate", openFromUrl);
+    return () => window.removeEventListener("popstate", openFromUrl);
+  }, [products]);
+
+  const value = useMemo(
+    () => ({ product, open, close }),
+    [product, open, close],
+  );
+
   return (
-    <QuickViewCtx.Provider
-      value={{ product, open: setProduct, close: () => setProduct(null) }}
-    >
+    <QuickViewCtx.Provider value={value}>
       {children}
     </QuickViewCtx.Provider>
   );
