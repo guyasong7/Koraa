@@ -144,7 +144,7 @@ export default function LandingLayout({
           `next/script`'s beforeInteractive is documented as root-layout-only,
           which this is not. */}
       <noscript>
-        <style>{`[data-hero],[data-draw],[data-rise],.lnav__logo path{opacity:1!important;transform:none!important}.lp-mark{--frame-o:1}`}</style>
+        <style>{`[data-hero],[data-draw],[data-rise],.lnav__logo path,.lnav__logo [data-logo="hat"]{opacity:1!important;transform:none!important}.lp-mark{--frame-o:1}`}</style>
       </noscript>
 
       <LandingNavbar />

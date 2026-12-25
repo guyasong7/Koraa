@@ -652,7 +652,8 @@
    ───────────────────────────────────────────────────────────────── */
 [data-hero],
 [data-draw],
-.lnav__logo path {
+.lnav__logo path,
+.lnav__logo [data-logo="hat"] {
   opacity: 0;
 }
 
@@ -742,7 +743,8 @@
   [data-hero],
   [data-draw],
   [data-rise],
-  .lnav__logo path {
+  .lnav__logo path,
+  .lnav__logo [data-logo="hat"] {
     opacity: 1;
     transform: none;
   }

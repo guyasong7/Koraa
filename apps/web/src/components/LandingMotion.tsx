@@ -86,7 +86,12 @@ export default function LandingMotion() {
       gsap.set("[data-draw]", { opacity: 1 });
       gsap.set("[data-rise]", { opacity: 1, y: 0 });
       gsap.set("[data-rise-card] > [data-rise]", { opacity: 1, y: 0 });
-      gsap.set(".lnav__logo path", { opacity: 1, rotate: 0, scale: 1, y: 0 });
+      gsap.set(".lnav__logo path, .lnav__logo [data-logo=\"hat\"]", {
+        opacity: 1,
+        rotate: 0,
+        scale: 1,
+        y: 0,
+      });
       gsap.set(".lp-mark", { "--frame-o": 1 });
       /* Nothing to reveal for the cards — their drift is additive, so not
          installing it is already the correct resting state. */
@@ -337,8 +342,15 @@ export default function LandingMotion() {
          9 of the viewBox's 47 units is a predictable fifth of its height
          without depending on how each glyph's bbox measures. */
       tl.fromTo(
-        '.lnav__logo path[data-logo="mark"]',
-        { opacity: 0, rotate: -110, scale: 0.55, transformOrigin: "50% 50%" },
+        '.lnav__logo path[data-logo="mark"], .lnav__logo [data-logo="hat"]',
+        {
+          opacity: 0,
+          rotate: -110,
+          scale: 0.55,
+          /* Shared SVG-space pivot so the cap stays seated on the wave
+             throughout the unroll instead of turning on its own centre. */
+          svgOrigin: "56.55 47.7",
+        },
         { opacity: 1, rotate: 0, scale: 1, duration: 0.95, ease: "power4.out" },
       ).fromTo(
         '.lnav__logo path[data-logo="glyph"]',
