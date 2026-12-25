@@ -420,6 +420,33 @@ def test_sync_meta_accounts_prefers_configured_currency_and_switches_default(
     assert MetaAdAccount.objects.filter(is_default=True).count() == 1
 
 
+def test_sync_meta_accounts_never_defaults_mismatched_currency(meta_config, fake_meta, monkeypatch):
+    rows = [
+        {
+            "id": "111",
+            "name": "Koraa Ads USD",
+            "currency": "USD",
+            "timezone_name": "Africa/Douala",
+            "account_status": 1,
+        },
+    ]
+    monkeypatch.setattr(fake_meta, "list_ad_accounts", lambda self: rows)
+    MetaAdAccount.objects.update(is_default=False)
+
+    services.sync_meta_accounts()
+    usd = MetaAdAccount.objects.get(ad_account_id="act_111")
+    assert usd.currency == "USD"
+    assert usd.is_default is False
+    assert not MetaAdAccount.objects.filter(is_default=True).exists()
+
+    # A stale mismatched default is cleared rather than left behind.
+    MetaAdAccount.objects.filter(pk=usd.pk).update(is_default=True)
+    services.sync_meta_accounts()
+    usd.refresh_from_db()
+    assert usd.is_default is False
+    assert not MetaAdAccount.objects.filter(is_default=True).exists()
+
+
 def test_sync_meta_accounts_errors_and_missing_config(meta_config, fake_meta):
     fake_meta.fail_on = "list_ad_accounts"
     fake_meta.failure_exception = meta.MetaPermissionError(

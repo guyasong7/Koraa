@@ -2332,10 +2332,13 @@ def sync_meta_accounts(*, actor=None, http_request=None) -> dict:
                 MetaAdAccount.objects.filter(pk=new_default.pk).update(
                     is_default=True, updated_at=timezone.now()
                 )
-        elif current_default is None:
-            fallback = accounts[0]
-            MetaAdAccount.objects.filter(pk=fallback.pk).update(
-                is_default=True, updated_at=timezone.now()
+        elif current_default is not None:
+            # No launchable account in the required currency exists. Never
+            # promote a mismatched-currency fallback (for example a USD account
+            # under XAF accounting); clear the stale default so operators see
+            # that a matching account still needs to be connected.
+            MetaAdAccount.objects.filter(is_default=True).update(
+                is_default=False, updated_at=timezone.now()
             )
     audit(
         actor,
