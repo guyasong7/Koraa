@@ -1293,7 +1293,8 @@ button.stat-card:hover {
   align-items: center;
   gap: 8px;
   align-self: flex-start;
-  padding: 7px 14px 7px 12px;
+  /* The top padding leaves room for the cap that rises above the mark. */
+  padding: 10px 14px 7px 12px;
   margin-bottom: 26px;
   border-radius: var(--radius-full);
   background: var(--brand-tint);

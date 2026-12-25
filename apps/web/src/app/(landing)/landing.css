@@ -29,7 +29,7 @@
    wrap, so the logo sat 24px from the window while the content below it
    started at the 1200px column — the two were never on the same grid. */
 :root {
-  --lnav-h: clamp(64px, 55.6px + 2.25vw, 90px);
+  --lnav-h: clamp(70px, 61.6px + 2.25vw, 96px);
   /* Full logo, ~3.94:1. At the top of the range that is 220px wide, which
      still leaves the centred menu its room; at the bottom it sits beside a
      44px burger inside a 375px phone. */

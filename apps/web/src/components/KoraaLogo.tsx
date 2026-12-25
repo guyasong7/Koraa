@@ -11,14 +11,14 @@ import {
  * system. It extends above the viewBox, so the root SVG opts into
  * `overflow: visible`; every logo host leaves room above the lockup.
  * The supplied hat asset carries transparent padding, accounted for by
- * `HAT_BOTTOM_INSET` so the visible white trim seats at y=43.
+ * `HAT_BOTTOM_INSET` so the visible white trim seats at y=47.
  */
 const HAT_SRC = "/santa-hat.png";
-const HAT_WIDTH = 38;
+const HAT_WIDTH = 46;
 const HAT_HEIGHT = (HAT_WIDTH * 217) / 256;
 const HAT_X = 56.5 - HAT_WIDTH / 2;
 const HAT_BOTTOM_INSET = 10 / 583;
-const HAT_Y = 43 - HAT_HEIGHT * (1 - HAT_BOTTOM_INSET);
+const HAT_Y = 47 - HAT_HEIGHT * (1 - HAT_BOTTOM_INSET);
 
 /**
  * The Koraa logo, as vectors.
