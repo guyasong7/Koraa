@@ -27,6 +27,7 @@ import type {
   AdsSellerOverview,
 } from "@/lib/adsTypes";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 import {
   FieldError,
   FormField,
@@ -577,6 +578,13 @@ export default function CreateAdWizard({
           identityMode === "seller_owned" ? sellerWhatsappId.trim() : "",
         seller_note: sellerNote.trim(),
         idempotency_key: idempotencyKey,
+      });
+      posthog.capture("ad_request_submitted", {
+        destination_type: destinationType,
+        duration_days: Number(durationDays),
+        ad_budget: Number(adBudget) || null,
+        country_count: countryCodes.length,
+        identity_mode: identityMode,
       });
       toast.success("Ad request submitted for review");
       setIdempotencyKey(newIdempotencyKey());

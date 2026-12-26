@@ -14,6 +14,7 @@ import {
 import { templateApi, type TemplateDetail } from "@/lib/api";
 import { useIsSignedIn } from "@/hooks/useIsSignedIn";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 import { apiErrorMessage } from "@/lib/apiErrors";
 import {
   formatBytes,
@@ -176,6 +177,7 @@ export default function TemplatePurchasePanel({
         template.slug,
         storeId ? { store_id: storeId } : {}
       );
+      posthog.capture("template_acquired", { template_slug: template.slug });
       toast.success("Template added to your library.");
       onChangedRef.current?.();
     } catch (err) {
@@ -199,6 +201,10 @@ export default function TemplatePurchasePanel({
       const { data } = await templateApi.purchase(template.slug, {
         phone: trimmed,
         ...(storeId ? { store_id: storeId } : {}),
+      });
+      posthog.capture("template_purchase_started", {
+        template_slug: template.slug,
+        status: data.status,
       });
       if (data.status === "completed") {
         toast.success(data.message || "Payment confirmed. Template unlocked.");

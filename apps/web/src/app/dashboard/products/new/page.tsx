@@ -7,6 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { storeApi, productApi, categoryApi, Category } from "@/lib/api";
 import { apiErrorMessage } from "@/lib/apiErrors";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 import Link from "next/link";
 import { useRef, useCallback } from "react";
 import { DigitalFilesPanel, ServiceEnquiryPanel } from "@/components/DigitalDelivery";
@@ -245,8 +246,16 @@ export default function NewProductPage() {
         download_window_days: Number(form.download_window_days) || 0,
         accepts_enquiries: form.accepts_enquiries,
       } as any),
-    onSuccess: async (res) => {
+    onSuccess: async (res, status) => {
       const product = res.data;
+      posthog.capture("product_created", {
+        product_id: product.id,
+        store_id: storeId,
+        product_type: form.product_type,
+        status,
+        image_count: pendingImages.length,
+        has_category: !!form.category,
+      });
       setCreatedProductId(product.id);
       if (pendingImages.length) {
         toast.loading("Uploading images…", { id: "img-upload" });

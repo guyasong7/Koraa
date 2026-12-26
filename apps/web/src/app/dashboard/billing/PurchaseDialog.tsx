@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 
 import { paymentApi, type BillingCycle } from "@/lib/api";
 import { apiErrorMessage } from "@/lib/apiErrors";
@@ -60,6 +61,12 @@ export default function PurchaseDialog({
         return;
       }
 
+      posthog.capture("plan_checkout_started", {
+        plan: plan.key,
+        billing_cycle: cycle,
+        amount_xaf: amount,
+        is_renewal: renewal,
+      });
       setStage({ kind: "redirecting" });
       window.location.href = res.data.payment_url;
     } catch (err: unknown) {
