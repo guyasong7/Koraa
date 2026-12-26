@@ -105,6 +105,12 @@ admin_patterns = [
         views.AdminMetaAccountDefaultView.as_view(),
         name="ads-admin-meta-account-default",
     ),
+    path("meta/fx-rates/", views.AdminMetaFxRatesView.as_view(), name="ads-admin-meta-fx-rates"),
+    path(
+        "meta/fx-rates/<uuid:rate_id>/",
+        views.AdminMetaFxRateDetailView.as_view(),
+        name="ads-admin-meta-fx-rate-detail",
+    ),
     path("meta/logs/", views.AdminMetaLogsView.as_view(), name="ads-admin-meta-logs"),
     path("wallets/", views.AdminWalletListView.as_view(), name="ads-admin-wallets"),
     path(

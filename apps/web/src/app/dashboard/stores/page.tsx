@@ -34,21 +34,29 @@ import {
   UserMultipleIcon,
   Delete02Icon,
   Edit02Icon,
+  HairDryerIcon,
+  DropletIcon,
+  HandbagIcon,
 } from "@hugeicons/core-free-icons";
 
 type BizCategory = {
   id: string; label: string; taglinePlaceholder: string;
   namePlaceholder: string; color: string; bg: string; icon: IconSvgElement;
+  /** The storefront business type this category seeds on creation. */
+  businessType: string;
 };
 
 const BIZ_CATEGORIES: BizCategory[] = [
-  { id: "fashion",  label: "Fashion & Apparel",    color: "#ec4899", bg: "rgba(236,72,153,0.08)",  icon: TShirtIcon,            taglinePlaceholder: "Style that speaks Africa", namePlaceholder: "e.g. Ama Fashion House" },
-  { id: "food",     label: "Food & Drinks",         color: "#f97316", bg: "rgba(249,115,22,0.08)",  icon: Restaurant02Icon,  taglinePlaceholder: "Fresh flavours, delivered fast", namePlaceholder: "e.g. Mama Chop Kitchen" },
-  { id: "tech",     label: "Tech & Electronics",    color: "#3b82f6", bg: "rgba(59,130,246,0.08)",  icon: ComputerIcon,           taglinePlaceholder: "The best tech at your fingertips", namePlaceholder: "e.g. NaijaTech Store" },
-  { id: "beauty",   label: "Beauty & Wellness",     color: "#a855f7", bg: "rgba(168,85,247,0.08)",  icon: Flower01Icon,           taglinePlaceholder: "Glow up with us", namePlaceholder: "e.g. Glowskin Cosmetics" },
-  { id: "crafts",   label: "Handmade & Crafts",     color: "#22c55e", bg: "rgba(34,197,94,0.08)",   icon: HammerIcon,           taglinePlaceholder: "Handcrafted with love", namePlaceholder: "e.g. Kente Craft Co." },
-  { id: "education",label: "Education & Courses",   color: "#f59e0b", bg: "rgba(245,158,11,0.08)",  icon: Mortarboard02Icon,    taglinePlaceholder: "Learn, grow, succeed", namePlaceholder: "e.g. AfriLearn Hub" },
-  { id: "other",    label: "Other / General",       color: "#64748b", bg: "rgba(100,116,139,0.08)", icon: Store01Icon,            taglinePlaceholder: "Your one-stop shop", namePlaceholder: "e.g. My Online Store" },
+  { id: "fashion",  label: "Fashion & Apparel",    color: "#ec4899", bg: "rgba(236,72,153,0.08)",  icon: TShirtIcon,            taglinePlaceholder: "Style that speaks Africa", namePlaceholder: "e.g. Ama Fashion House", businessType: "fashion" },
+  { id: "wigs",     label: "Wigs & Hair",          color: "#8b5a3c", bg: "rgba(139,90,60,0.10)",   icon: HairDryerIcon,         taglinePlaceholder: "Luxury hair, fitted with care", namePlaceholder: "e.g. Bella Hair Atelier", businessType: "wigs" },
+  { id: "skincare", label: "Skincare",             color: "#3f6654", bg: "rgba(63,102,84,0.10)",   icon: DropletIcon,           taglinePlaceholder: "A calmer, clearer routine", namePlaceholder: "e.g. Pure Skin Rituals", businessType: "skincare" },
+  { id: "accessories", label: "Accessories",       color: "#6d2f4f", bg: "rgba(109,47,79,0.10)",   icon: HandbagIcon,           taglinePlaceholder: "The finishing touch", namePlaceholder: "e.g. Maison Accessoires", businessType: "accessories" },
+  { id: "food",     label: "Food & Drinks",         color: "#f97316", bg: "rgba(249,115,22,0.08)",  icon: Restaurant02Icon,  taglinePlaceholder: "Fresh flavours, delivered fast", namePlaceholder: "e.g. Mama Chop Kitchen", businessType: "food" },
+  { id: "tech",     label: "Tech & Electronics",    color: "#3b82f6", bg: "rgba(59,130,246,0.08)",  icon: ComputerIcon,           taglinePlaceholder: "The best tech at your fingertips", namePlaceholder: "e.g. NaijaTech Store", businessType: "electronics" },
+  { id: "beauty",   label: "Beauty & Wellness",     color: "#a855f7", bg: "rgba(168,85,247,0.08)",  icon: Flower01Icon,           taglinePlaceholder: "Glow up with us", namePlaceholder: "e.g. Glowskin Cosmetics", businessType: "beauty" },
+  { id: "crafts",   label: "Handmade & Crafts",     color: "#22c55e", bg: "rgba(34,197,94,0.08)",   icon: HammerIcon,           taglinePlaceholder: "Handcrafted with love", namePlaceholder: "e.g. Kente Craft Co.", businessType: "other" },
+  { id: "education",label: "Education & Courses",   color: "#f59e0b", bg: "rgba(245,158,11,0.08)",  icon: Mortarboard02Icon,    taglinePlaceholder: "Learn, grow, succeed", namePlaceholder: "e.g. AfriLearn Hub", businessType: "digital" },
+  { id: "other",    label: "Other / General",       color: "#64748b", bg: "rgba(100,116,139,0.08)", icon: Store01Icon,            taglinePlaceholder: "Your one-stop shop", namePlaceholder: "e.g. My Online Store", businessType: "other" },
 ];
 
 const STATUS = {
@@ -189,8 +197,8 @@ function CreateStoreModal({ onClose }: { onClose: () => void }) {
   }, [step]);
 
   const createMutation = useMutation({
-    mutationFn: (data: Omit<FormData, "is_registered">) =>
-      storeApi.create(data as StoreCreateData).then(r => r.data),
+    mutationFn: (data: StoreCreateData) =>
+      storeApi.create(data).then(r => r.data),
     onSuccess: (store) => {
       queryClient.invalidateQueries({ queryKey: ["stores"] });
       toast.success(`🎉 "${store.name}" created successfully!`);
@@ -211,7 +219,10 @@ function CreateStoreModal({ onClose }: { onClose: () => void }) {
     setErrors({});
     if (!form.name.trim()) { setErrors({ name: "Store name is required." }); return; }
     const { is_registered, ...payload } = form;
-    createMutation.mutate(payload as Omit<FormData, "is_registered">);
+    createMutation.mutate({
+      ...payload,
+      business_type: category?.businessType || "other",
+    });
   };
 
   const accent = category?.color || "var(--brand-500)";

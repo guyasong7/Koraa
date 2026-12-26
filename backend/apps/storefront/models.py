@@ -66,6 +66,9 @@ class StorefrontConfig(models.Model):
         TECHGRID = "techgrid", _("Technical — spec panels, sidebar filters")
         SHOWCASE = "showcase", _("Showcase — no-photography cards")
         SERVICE = "service", _("Service — centred hero, offering list")
+        WIGS = "wigs", _("Wigs — salon lookbook, texture-led catalogue")
+        SKINCARE = "skincare", _("Skincare — routine-led, clinical calm")
+        ACCESSORIES = "accessories", _("Accessories — editorial collection tiles")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.OneToOneField(
@@ -474,11 +477,12 @@ DEFAULT_SECTIONS = [
 ]
 
 
-def create_default_sections(store):
+def create_default_sections(store, business_type=None):
     """Create default sections for a newly created store tailored to business type."""
     from .presets import get_base_sections
-    
-    business_type = store.merchant.business_type if store.merchant else "other"
+
+    if not business_type:
+        business_type = store.merchant.business_type if store.merchant else "other"
     tailored_sections = get_base_sections(business_type)
     
     sections = []

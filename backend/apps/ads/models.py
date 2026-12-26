@@ -149,6 +149,45 @@ class MetaBusinessConfiguration(TimeStampedModel):
         }
 
 
+class AdvertisingFxRate(TimeStampedModel):
+    """Explicit FX quote used to bridge the XAF wallet and Meta ad accounts.
+
+    ``rate`` is expressed as units of ``quote_currency`` per one unit of
+    ``base_currency`` (for example 1 USD = 600 XAF). Quotes carry an expiry so
+    launches never silently use a stale rate; once a campaign launches, its
+    quote snapshot is frozen on the campaign and used for every spend
+    reconciliation for that campaign.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    base_currency = models.CharField(max_length=3, default="USD")
+    quote_currency = models.CharField(max_length=3, default="XAF")
+    rate = models.DecimalField(max_digits=18, decimal_places=8)
+    source = models.CharField(max_length=100, default="manual")
+    fetched_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-fetched_at", "-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(rate__gt=0),
+                name="ads_fx_rate_positive",
+            ),
+            models.CheckConstraint(
+                check=~models.Q(base_currency=models.F("quote_currency")),
+                name="ads_fx_rate_distinct_currencies",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["base_currency", "quote_currency", "-fetched_at"]),
+        ]
+
+    def __str__(self):
+        return f"1 {self.base_currency} = {self.rate} {self.quote_currency}"
+
+
 class MetaAdAccount(TimeStampedModel):
     """A Meta ad account Koraa is allowed to operate."""
 
@@ -555,6 +594,19 @@ class AdCampaign(TimeStampedModel):
     #: immediately auto-pause it again that same day.
     daily_limit_override_date = models.DateField(null=True, blank=True)
     currency = models.CharField(max_length=3, default="XAF")
+    #: Meta ad-account currency and the immutable launch FX snapshot. Wallet
+    #: accounting (currency/budget_total/spent) stays in the wallet currency;
+    #: Meta budgets and insights use ``meta_currency`` and are converted with
+    #: the frozen quote below.
+    meta_currency = models.CharField(max_length=3, blank=True, default="")
+    fx_base_currency = models.CharField(max_length=3, blank=True, default="")
+    fx_quote_currency = models.CharField(max_length=3, blank=True, default="")
+    fx_rate = models.DecimalField(max_digits=18, decimal_places=8, null=True, blank=True)
+    fx_source = models.CharField(max_length=100, blank=True, default="")
+    fx_fetched_at = models.DateTimeField(null=True, blank=True)
+    fx_expires_at = models.DateTimeField(null=True, blank=True)
+    meta_budget_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    meta_budget_minor = models.BigIntegerField(default=0)
     budget_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
     spent = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
     impressions = models.PositiveBigIntegerField(default=0)
@@ -686,6 +738,13 @@ class AdvertisingReport(models.Model):
     clicks = models.PositiveBigIntegerField(default=0)
     link_clicks = models.PositiveBigIntegerField(default=0)
     spend = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    #: Raw Meta insights spend in the ad account currency, plus the FX
+    #: snapshot used to convert it into the wallet currency (``spend``).
+    meta_spend = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    meta_currency = models.CharField(max_length=3, blank=True, default="")
+    fx_rate = models.DecimalField(max_digits=18, decimal_places=8, null=True, blank=True)
+    fx_base_currency = models.CharField(max_length=3, blank=True, default="")
+    fx_quote_currency = models.CharField(max_length=3, blank=True, default="")
     #: Amount actually charged against the campaign budget (never above the
     #: reserved allocation) and any excess Meta reported above that cap.
     billable_spend = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))

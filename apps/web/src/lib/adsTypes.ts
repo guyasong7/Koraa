@@ -258,6 +258,11 @@ export interface AdsReport {
   clicks: number;
   link_clicks: number;
   spend: string;
+  meta_spend: string;
+  meta_currency: string;
+  fx_rate: string | null;
+  fx_base_currency: string;
+  fx_quote_currency: string;
   billable_spend: string;
   overage_amount: string;
   currency: string;
@@ -279,6 +284,15 @@ export interface AdsSellerCampaign {
   end_time: string | null;
   daily_limit: string | null;
   currency: string;
+  meta_currency: string;
+  fx_base_currency: string;
+  fx_quote_currency: string;
+  fx_rate: string | null;
+  fx_source: string;
+  fx_fetched_at: string | null;
+  fx_expires_at: string | null;
+  meta_budget_amount: string;
+  meta_budget_minor: number;
   budget_total: string;
   spent: string;
   remaining_budget: number;
@@ -507,6 +521,35 @@ export interface AdsRequestUpdatePayload {
   admin_note?: string;
 }
 
+export interface AdsFxRate {
+  id: string;
+  base_currency: string;
+  quote_currency: string;
+  rate: string;
+  source: string;
+  fetched_at: string;
+  expires_at: string;
+  is_active: boolean;
+  is_expired: boolean;
+  is_valid: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdsFxRateCreatePayload {
+  base_currency: string;
+  quote_currency: string;
+  rate: string;
+  source?: string;
+  expires_at: string;
+  fetched_at?: string;
+}
+
+export interface AdsFxRatesResponse {
+  rates: AdsFxRate[];
+  wallet_currency: string;
+}
+
 export interface AdsMetaAdAccount {
   id: string;
   configuration: string;
@@ -661,7 +704,9 @@ export interface AdsAdminMetaResponse {
     }>;
   };
   status: AdsMetaConfigStatus | null;
+  wallet_currency: string;
   accounts: AdsMetaAdAccount[];
+  fx_rates: AdsFxRate[];
   placements: AdsPlacement[];
   integration_logs: AdsMetaLog[];
 }

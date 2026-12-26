@@ -24,7 +24,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from . import meta
+from . import fx, meta
 from .models import (
     AdCampaign,
     AdCreative,
@@ -34,6 +34,7 @@ from .models import (
     AdvertisingApproval,
     AdvertisingAuditLog,
     AdvertisingBudget,
+    AdvertisingFxRate,
     AdvertisingInvoice,
     AdvertisingPlacement,
     AdvertisingReport,
@@ -139,23 +140,29 @@ def get_active_config_for_launch() -> MetaBusinessConfiguration:
 
 
 def get_default_ad_account() -> MetaAdAccount:
-    currency = str(getattr(settings, "ADS_CURRENCY", "XAF")).upper()
+    """Return the active Meta ad account campaigns should launch on.
+
+    Meta settles ad spend in the ad account's own currency, which may differ
+    from the seller wallet (production accounts are USD while the wallet is
+    XAF). Any currency is allowed here; ``launch_request`` resolves and freezes
+    an unexpired FX quote between the wallet and the account currency.
+    """
     accounts = MetaAdAccount.objects.filter(is_active=True).select_related("configuration")
-    # Prefer an explicitly selected default only when its currency matches;
-    # otherwise fall back to another active account in the required currency.
-    account = accounts.filter(is_default=True, currency=currency).first()
+    account = accounts.filter(is_default=True).first()
+    if account is not None:
+        return account
+    preferred_id = str(getattr(settings, "META_AD_ACCOUNT_ID", "") or "").strip()
+    if preferred_id and not preferred_id.startswith("act_"):
+        preferred_id = f"act_{preferred_id}"
+    if preferred_id:
+        account = accounts.filter(ad_account_id=preferred_id).first()
+        if account is not None:
+            return account
+    currency = str(getattr(settings, "ADS_CURRENCY", "XAF")).upper()
+    account = accounts.filter(currency=currency).order_by("-updated_at").first()
     if account is None:
-        account = accounts.filter(currency=currency).order_by("-is_default", "-updated_at").first()
+        account = accounts.order_by("-updated_at").first()
     if account is None:
-        mismatched = accounts.order_by("-is_default", "-updated_at").first()
-        if mismatched is not None:
-            raise AdsError(
-                f"The connected Meta ad account uses {mismatched.currency}, but Koraa Ads "
-                f"currently requires {getattr(settings, 'ADS_CURRENCY', 'XAF')}. "
-                "Koraa support must connect an ad account in the matching currency.",
-                status_code=400,
-                code="meta_currency_mismatch",
-            )
         raise AdsError(
             "No Meta ad account is configured for Koraa Ads. Koraa support must connect "
             "an ad account before publishing.",
@@ -850,6 +857,21 @@ def cancel_request(request_obj: AdvertisingRequest, *, actor, http_request=None)
 # ── Launch / budget reservation ─────────────────────────────────────────────
 
 
+def _fx_launch_metadata(quote: fx.FxQuote, *, meta_currency, meta_budget_amount, meta_budget_minor) -> dict:
+    """JSON-safe frozen FX snapshot attached to ledger/invoice/audit rows."""
+    return {
+        "meta_currency": meta_currency,
+        "meta_budget_amount": str(meta_budget_amount),
+        "meta_budget_minor": int(meta_budget_minor),
+        "fx_base_currency": quote.base_currency,
+        "fx_quote_currency": quote.quote_currency,
+        "fx_rate": str(quote.rate),
+        "fx_source": quote.source,
+        "fx_fetched_at": quote.fetched_at.isoformat() if quote.fetched_at else None,
+        "fx_expires_at": quote.expires_at.isoformat() if quote.expires_at else None,
+    }
+
+
 def launch_request(
     request_id,
     *,
@@ -936,6 +958,21 @@ def launch_request(
                 code="insufficient_wallet",
             )
 
+        # Meta settles in the ad account's currency. Freeze an explicit,
+        # unexpired FX quote at launch so every later report reconciles with
+        # the exact same rate and rounding.
+        try:
+            wallet_currency = fx.normalize_currency(
+                wallet.currency or req.currency or getattr(settings, "ADS_CURRENCY", "XAF")
+            )
+            account_currency = fx.normalize_currency(account.currency)
+            quote = fx.get_fx_quote(wallet_currency, account_currency)
+            meta_budget_amount, meta_budget_minor = fx.convert_budget_to_meta(
+                ad_budget, wallet_currency, account_currency, quote
+            )
+        except fx.FxError as exc:
+            raise AdsError(str(exc), status_code=400, code="fx_unavailable") from exc
+
         now = timezone.now()
         start_at = req.start_at or (now + timedelta(minutes=5))
         if start_at < now + timedelta(minutes=2):
@@ -958,7 +995,7 @@ def launch_request(
             wallet=wallet,
             user=req.user,
             allocated_amount=ad_budget,
-            currency=wallet.currency or req.currency,
+            currency=wallet_currency,
             daily_limit=req.daily_limit,
             period_start=start_at,
             period_end=end_at,
@@ -976,7 +1013,16 @@ def launch_request(
             start_time=start_at,
             end_time=end_at,
             daily_limit=req.daily_limit,
-            currency=wallet.currency or req.currency,
+            currency=wallet_currency,
+            meta_currency=account_currency,
+            fx_base_currency=quote.base_currency,
+            fx_quote_currency=quote.quote_currency,
+            fx_rate=quote.rate,
+            fx_source=quote.source,
+            fx_fetched_at=quote.fetched_at,
+            fx_expires_at=quote.expires_at,
+            meta_budget_amount=meta_budget_amount,
+            meta_budget_minor=meta_budget_minor,
             budget_total=ad_budget,
             meta_status="PAUSED",
             delivery_status="Publishing",
@@ -984,6 +1030,13 @@ def launch_request(
         )
         budget.campaign = campaign
         budget.save(update_fields=["campaign", "updated_at"])
+
+        fx_meta = _fx_launch_metadata(
+            quote,
+            meta_currency=account_currency,
+            meta_budget_amount=meta_budget_amount,
+            meta_budget_minor=meta_budget_minor,
+        )
 
         # Two ledger rows so allocation and Koraa's service fee are separately
         # visible in revenue reports. After both rows, wallet.balance equals
@@ -1000,6 +1053,7 @@ def launch_request(
             request_obj=req,
             campaign=campaign,
             budget=budget,
+            metadata={**fx_meta},
         )
         fee_txn = None
         if fee > 0:
@@ -1015,7 +1069,7 @@ def launch_request(
                 request_obj=req,
                 campaign=campaign,
                 budget=budget,
-                metadata={"fee_percent": str(req.service_fee_percent)},
+                metadata={"fee_percent": str(req.service_fee_percent), **fx_meta},
             )
         if fee <= 0:
             # Ensure the final balance reflects no fee; allocation row already
@@ -1045,9 +1099,9 @@ def launch_request(
             optimization_goal="LINK_CLICKS",
             billing_event="IMPRESSIONS",
             destination_type="WEBSITE",
-            lifetime_budget_minor=account.to_meta_minor(ad_budget),
-            lifetime_budget_amount=ad_budget,
-            currency=account.currency,
+            lifetime_budget_minor=meta_budget_minor,
+            lifetime_budget_amount=meta_budget_amount,
+            currency=account_currency,
             targeting=meta.build_targeting_payload(campaign, req),
             status="PAUSED",
         )
@@ -1083,7 +1137,13 @@ def launch_request(
             amount=total,
             line_items=[
                 {
-                    "description": "Meta ad budget (reserved for campaign)",
+                    "description": (
+                        f"Meta ad budget (reserved in {wallet_currency}; "
+                        f"{meta_budget_amount} {account_currency} at 1 {quote.base_currency} "
+                        f"= {quote.rate} {quote.quote_currency})"
+                        if wallet_currency != account_currency
+                        else "Meta ad budget (reserved for campaign)"
+                    ),
                     "quantity": 1,
                     "unit_amount": str(ad_budget),
                     "amount": str(ad_budget),
@@ -1098,7 +1158,10 @@ def launch_request(
             request_obj=req,
             campaign=campaign,
             transaction_obj=allocation_txn,
-            metadata={"fee_transaction_id": str(fee_txn.id) if fee_txn else None},
+            metadata={
+                "fee_transaction_id": str(fee_txn.id) if fee_txn else None,
+                **fx_meta,
+            },
         )
 
         req.status = AdvertisingRequest.Status.LAUNCHED
@@ -1109,13 +1172,18 @@ def launch_request(
             "request.launched",
             "campaign",
             campaign.id,
-            summary=f"Reserved {ad_budget} XAF budget and launched publishing for “{campaign.name}”",
+            summary=(
+                f"Reserved {ad_budget} {wallet_currency} budget and launched publishing "
+                f"for “{campaign.name}”"
+            ),
             metadata={
                 "request_id": str(req.id),
                 "ad_budget": str(ad_budget),
+                "wallet_currency": wallet_currency,
                 "service_fee": str(fee),
                 "total_cost": str(total),
                 "invoice_id": str(invoice.id),
+                **fx_meta,
             },
             request=http_request,
         )
@@ -1282,11 +1350,7 @@ def publish_campaign_to_meta(campaign_id) -> dict:
                     "The Meta Business configuration is inactive.",
                     code="meta_not_configured",
                 )
-            if account.currency != campaign.currency:
-                raise AdsError(
-                    "The Meta ad account currency does not match the campaign currency.",
-                    code="meta_currency_mismatch",
-                )
+            _validate_campaign_account_currency(campaign, account)
             if not (account.ad_account_id or "").strip():
                 raise AdsError(
                     "The Meta ad account id is missing.",
@@ -1505,6 +1569,43 @@ def publish_campaign_to_meta(campaign_id) -> dict:
 # ── Campaign controls (pause / resume / stop / complete) ───────────────────
 
 
+def _validate_campaign_account_currency(campaign: AdCampaign, account: MetaAdAccount) -> None:
+    """Ensure the campaign's frozen launch snapshot still matches its ad account.
+
+    Currency changes after launch are rejected instead of silently converting
+    with the wrong rate. Legacy same-currency campaigns (created before FX
+    snapshots existed) remain valid; legacy cross-currency campaigns need
+    operator review.
+    """
+    if account is None:
+        raise AdsError(
+            "The campaign has no Meta ad account configured.",
+            status_code=400,
+            code="meta_not_configured",
+        )
+    wallet_currency = str(campaign.currency or "").upper()
+    account_currency = str(account.currency or "").upper()
+    snapshot_currency = str(campaign.meta_currency or "").upper()
+    if snapshot_currency:
+        if account_currency != snapshot_currency:
+            raise AdsError(
+                "The Meta ad account currency no longer matches the campaign launch snapshot.",
+                status_code=400,
+                code="meta_currency_mismatch",
+            )
+    elif account_currency != wallet_currency:
+        raise AdsError(
+            "The Meta ad account currency does not match the campaign currency and no "
+            "FX launch snapshot is available.",
+            status_code=400,
+            code="meta_currency_mismatch",
+        )
+    try:
+        fx.quote_from_snapshot(campaign)
+    except fx.FxError as exc:
+        raise AdsError(str(exc), status_code=400, code="fx_unavailable") from exc
+
+
 def _require_campaign_account_client(campaign: AdCampaign) -> tuple[MetaAdAccount, meta.MetaGraphClient]:
     account = campaign.meta_account
     if account is None or account.configuration is None:
@@ -1513,6 +1614,7 @@ def _require_campaign_account_client(campaign: AdCampaign) -> tuple[MetaAdAccoun
             status_code=503,
             code="meta_not_configured",
         )
+    _validate_campaign_account_currency(campaign, account)
     client = meta.MetaGraphClient(account.configuration)
     return account, client
 
@@ -1896,9 +1998,12 @@ def _refresh_campaign_totals(campaign: AdCampaign, *, last_error: str | None = N
 def apply_campaign_report(campaign_id, date, metrics: dict) -> AdvertisingReport:
     """Upsert one day's Meta report and charge only the increase in spend.
 
-    The charge is capped at the campaign's remaining reserved budget. Any
-    Meta-reported excess is recorded as ``overage_amount`` and never deducted
-    from the seller's unallocated wallet balance.
+    Meta insights report spend in the ad account currency. It is converted
+    with the campaign's frozen launch FX snapshot (rounding down to wallet
+    units) before charging. The charge is capped at the campaign's remaining
+    reserved budget. Any Meta-reported excess is recorded as
+    ``overage_amount`` and never deducted from the seller's unallocated wallet
+    balance.
     """
     with transaction.atomic():
         campaign = (
@@ -1906,12 +2011,32 @@ def apply_campaign_report(campaign_id, date, metrics: dict) -> AdvertisingReport
             .select_related("budget", "request")
             .get(pk=campaign_id)
         )
+        wallet_currency = str(campaign.currency or "XAF").upper()
+        meta_currency = str(campaign.meta_currency or campaign.currency or wallet_currency).upper()
+        try:
+            quote = fx.quote_from_snapshot(campaign)
+        except fx.FxError as exc:
+            raise AdsError(str(exc), status_code=400, code="fx_unavailable") from exc
+
         report, _ = AdvertisingReport.objects.select_for_update().get_or_create(
             campaign=campaign,
             date=date,
-            defaults={"currency": campaign.currency},
+            defaults={
+                "currency": wallet_currency,
+                "meta_currency": meta_currency,
+                "fx_rate": quote.rate,
+                "fx_base_currency": quote.base_currency,
+                "fx_quote_currency": quote.quote_currency,
+            },
         )
-        new_spend = max(meta.from_insights_spend(metrics.get("spend")), report.spend)
+        raw_meta_spend = max(
+            meta.from_insights_spend(metrics.get("spend")),
+            report.meta_spend,
+        )
+        converted_spend = fx.convert_spend_to_wallet(
+            raw_meta_spend, wallet_currency, meta_currency, quote
+        )
+        new_spend = money(max(converted_spend, report.spend))
         delta = money(new_spend - report.spend)
 
         report.impressions = max(int(metrics.get("impressions") or 0), report.impressions)
@@ -1922,8 +2047,13 @@ def apply_campaign_report(campaign_id, date, metrics: dict) -> AdvertisingReport
         report.actions = actions if isinstance(actions, (dict, list)) else {}
         report.synced_at = timezone.now()
         report.spend = new_spend
+        report.meta_spend = raw_meta_spend
+        report.meta_currency = meta_currency
+        report.fx_rate = quote.rate
+        report.fx_base_currency = quote.base_currency
+        report.fx_quote_currency = quote.quote_currency
+        report.currency = wallet_currency
         if delta <= 0:
-            report.currency = campaign.currency
             report.save()
             # Metrics may still have grown even when spend did not (e.g. a
             # zero-cost impression update); keep campaign totals in sync.
@@ -1966,7 +2096,14 @@ def apply_campaign_report(campaign_id, date, metrics: dict) -> AdvertisingReport
                     budget=budget,
                     metadata={
                         "date": str(date),
-                        "meta_spend": str(new_spend),
+                        "meta_spend": str(raw_meta_spend),
+                        "meta_currency": meta_currency,
+                        "wallet_spend": str(new_spend),
+                        "wallet_currency": wallet_currency,
+                        "fx_base_currency": quote.base_currency,
+                        "fx_quote_currency": quote.quote_currency,
+                        "fx_rate": str(quote.rate),
+                        "fx_source": quote.source,
                         "charged": str(charge),
                         "overage": str(overage),
                     },
@@ -1976,7 +2113,7 @@ def apply_campaign_report(campaign_id, date, metrics: dict) -> AdvertisingReport
 
         report.billable_spend = money(report.billable_spend + charge)
         report.overage_amount = money(report.overage_amount + overage)
-        report.currency = campaign.currency
+        report.currency = wallet_currency
         report.save()
 
         overage_message = None
@@ -1987,7 +2124,6 @@ def apply_campaign_report(campaign_id, date, metrics: dict) -> AdvertisingReport
             )
         _refresh_campaign_totals(campaign, last_error=overage_message)
         return report
-
 
 def sync_campaign(campaign_id) -> dict:
     """Fetch insights, reconcile spend, enforce daily caps and completion."""
@@ -2014,7 +2150,11 @@ def sync_campaign(campaign_id) -> dict:
     until = min(now, end).date().isoformat()
     if until < since:
         until = since
-    account, client = _require_campaign_account_client(campaign)
+    try:
+        account, client = _require_campaign_account_client(campaign)
+    except AdsError as exc:
+        AdCampaign.objects.filter(pk=campaign.id).update(last_error=exc.message)
+        return {"ok": False, "status": "error", "error": exc.message}
 
     try:
         rows = client.get_campaign_insights(
@@ -2311,19 +2451,27 @@ def sync_meta_accounts(*, actor=None, http_request=None) -> dict:
         created += int(was_created)
         updated += int(not was_created)
         accounts.append(account)
-    currency = str(getattr(settings, "ADS_CURRENCY", "XAF")).upper()
-    preferred_id = str(getattr(settings, "META_AD_ACCOUNT_ID", "") or "").strip()
-    if preferred_id and not preferred_id.startswith("act_"):
-        preferred_id = f"act_{preferred_id}"
-    matching = [a for a in accounts if a.currency == currency and a.is_active]
+
+    active_ids = {a.pk for a in accounts if a.is_active}
     current_default = MetaAdAccount.objects.filter(is_default=True).first()
-    if accounts and (current_default is None or current_default.currency != currency):
+    # Keep an existing active default (including a USD account bridged by FX).
+    # Only select a default when none exists or the previous one is inactive.
+    if accounts and (current_default is None or current_default.pk not in active_ids):
+        currency = str(getattr(settings, "ADS_CURRENCY", "XAF")).upper()
+        preferred_id = str(getattr(settings, "META_AD_ACCOUNT_ID", "") or "").strip()
+        if preferred_id and not preferred_id.startswith("act_"):
+            preferred_id = f"act_{preferred_id}"
+        matching = [a for a in accounts if a.currency == currency and a.is_active]
         preferred = (
-            next((a for a in matching if a.ad_account_id == preferred_id), None)
+            next((a for a in accounts if a.ad_account_id == preferred_id and a.is_active), None)
             if preferred_id
             else None
         )
-        new_default = preferred or (matching[0] if matching else None)
+        new_default = (
+            preferred
+            or (matching[0] if matching else None)
+            or next((a for a in accounts if a.is_active), None)
+        )
         if new_default is not None:
             with transaction.atomic():
                 MetaAdAccount.objects.filter(is_default=True).exclude(
@@ -2333,10 +2481,7 @@ def sync_meta_accounts(*, actor=None, http_request=None) -> dict:
                     is_default=True, updated_at=timezone.now()
                 )
         elif current_default is not None:
-            # No launchable account in the required currency exists. Never
-            # promote a mismatched-currency fallback (for example a USD account
-            # under XAF accounting); clear the stale default so operators see
-            # that a matching account still needs to be connected.
+            # No active account remains; do not leave a stale default behind.
             MetaAdAccount.objects.filter(is_default=True).update(
                 is_default=False, updated_at=timezone.now()
             )
@@ -2359,20 +2504,98 @@ def set_default_meta_account(account_id, *, actor=None, http_request=None) -> Me
             raise AdsError("Meta ad account not found.", status_code=404, code="not_found")
         if not account.is_active:
             raise AdsError("Inactive accounts cannot be set as default.", status_code=400)
-        if account.currency != str(getattr(settings, "ADS_CURRENCY", "XAF")).upper():
-            raise AdsError(
-                f"Only {getattr(settings, 'ADS_CURRENCY', 'XAF')} ad accounts can be default for Koraa Ads.",
-                status_code=400,
-            )
+        # Any currency is allowed: launches on a different ad-account currency
+        # require an unexpired wallet/meta FX quote and freeze it on the campaign.
         MetaAdAccount.objects.exclude(pk=account.pk).filter(is_default=True).update(is_default=False)
         account.is_default = True
         account.save(update_fields=["is_default", "updated_at"])
         audit(
             actor, "meta.default_account_set", "meta_ad_account", account.id,
             summary=f"Default ad account set to {account.ad_account_id}",
+            metadata={"currency": account.currency},
             request=http_request,
         )
         return account
+
+
+def create_fx_rate(*, data: dict, actor=None, http_request=None) -> AdvertisingFxRate:
+    """Create an operator-configured FX quote with a mandatory expiry."""
+    try:
+        base = fx.normalize_currency(data.get("base_currency") or "USD")
+        quote_currency = fx.normalize_currency(data.get("quote_currency") or "XAF")
+    except fx.FxError as exc:
+        raise AdsError(str(exc), status_code=400, code="fx_invalid") from exc
+    if base == quote_currency:
+        raise AdsError(
+            "Base and quote currencies must differ.", status_code=400, code="fx_invalid"
+        )
+    try:
+        rate = Decimal(str(data.get("rate")))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise AdsError("Enter a valid positive FX rate.", status_code=400, code="fx_invalid") from exc
+    if not rate.is_finite() or rate <= 0:
+        raise AdsError("FX rate must be greater than zero.", status_code=400, code="fx_invalid")
+    rate = rate.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
+    if rate <= 0:
+        raise AdsError("FX rate must be greater than zero.", status_code=400, code="fx_invalid")
+    now = timezone.now()
+    fetched_at = data.get("fetched_at") or now
+    expires_at = data.get("expires_at")
+    if expires_at is None:
+        raise AdsError(
+            "An expiry time is required for an FX quote.", status_code=400, code="fx_invalid"
+        )
+    if expires_at <= now:
+        raise AdsError(
+            "FX quote expiry must be in the future.", status_code=400, code="fx_invalid"
+        )
+    source = str(data.get("source") or "manual").strip()[:100] or "manual"
+    with transaction.atomic():
+        row = AdvertisingFxRate.objects.create(
+            base_currency=base,
+            quote_currency=quote_currency,
+            rate=rate,
+            source=source,
+            fetched_at=fetched_at,
+            expires_at=expires_at,
+            is_active=True,
+        )
+        audit(
+            actor,
+            "meta.fx_rate_created",
+            "fx_rate",
+            row.id,
+            summary=f"1 {base} = {rate} {quote_currency}",
+            metadata={
+                "base_currency": base,
+                "quote_currency": quote_currency,
+                "rate": str(rate),
+                "source": source,
+                "expires_at": expires_at.isoformat(),
+            },
+            request=http_request,
+        )
+    return row
+
+
+def set_fx_rate_active(rate_id, is_active: bool, *, actor=None, http_request=None) -> AdvertisingFxRate:
+    with transaction.atomic():
+        row = AdvertisingFxRate.objects.select_for_update().filter(pk=rate_id).first()
+        if row is None:
+            raise AdsError("FX rate not found.", status_code=404, code="not_found")
+        row.is_active = bool(is_active)
+        row.save(update_fields=["is_active", "updated_at"])
+        audit(
+            actor,
+            "meta.fx_rate_updated",
+            "fx_rate",
+            row.id,
+            summary=f"FX rate {'activated' if row.is_active else 'deactivated'}",
+            metadata={"is_active": row.is_active},
+            request=http_request,
+        )
+        return row
+
 
 
 def meta_overview(config=None) -> dict:

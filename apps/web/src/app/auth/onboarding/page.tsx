@@ -22,6 +22,9 @@ import {
   ComputerIcon,
   FlashIcon,
   PackageIcon,
+  HairDryerIcon,
+  DropletIcon,
+  HandbagIcon,
 } from "@hugeicons/core-free-icons";
 
 /**
@@ -37,6 +40,9 @@ import {
 const BUSINESS_TYPES = [
   { value: "retail", icon: ShoppingBag03Icon, label: "Retail" },
   { value: "fashion", icon: TShirtIcon, label: "Fashion & Apparel" },
+  { value: "wigs", icon: HairDryerIcon, label: "Wigs & Hair" },
+  { value: "skincare", icon: DropletIcon, label: "Skincare" },
+  { value: "accessories", icon: HandbagIcon, label: "Accessories" },
   { value: "beauty", icon: PerfumeIcon, label: "Beauty" },
   { value: "food", icon: Restaurant02Icon, label: "Food & Drink" },
   { value: "electronics", icon: SmartPhone01Icon, label: "Electronics" },

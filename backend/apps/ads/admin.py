@@ -15,6 +15,7 @@ from .models import (
     AdvertisingApproval,
     AdvertisingAuditLog,
     AdvertisingBudget,
+    AdvertisingFxRate,
     AdvertisingInvoice,
     AdvertisingPlacement,
     AdvertisingReport,
@@ -35,6 +36,16 @@ class MetaBusinessConfigurationAdmin(admin.ModelAdmin):
     search_fields = ["name", "business_id", "app_id"]
     exclude = ["access_token_encrypted", "app_secret_encrypted"]
     readonly_fields = ["id", "created_at", "updated_at", "last_checked_at", "last_error"]
+
+
+@admin.register(AdvertisingFxRate)
+class AdvertisingFxRateAdmin(admin.ModelAdmin):
+    list_display = [
+        "base_currency", "quote_currency", "rate", "source", "fetched_at",
+        "expires_at", "is_active",
+    ]
+    list_filter = ["base_currency", "quote_currency", "is_active"]
+    readonly_fields = ["id", "created_at", "updated_at"]
 
 
 @admin.register(MetaAdAccount)
@@ -91,8 +102,11 @@ class AdvertisingPlacementAdmin(admin.ModelAdmin):
 
 @admin.register(AdCampaign)
 class AdCampaignAdmin(admin.ModelAdmin):
-    list_display = ["id", "user", "status", "meta_status", "meta_campaign_id", "created_at"]
-    list_filter = ["status", "meta_status"]
+    list_display = [
+        "id", "user", "status", "meta_status", "currency", "meta_currency",
+        "meta_campaign_id", "created_at",
+    ]
+    list_filter = ["status", "meta_status", "currency", "meta_currency"]
     search_fields = ["user__email", "meta_campaign_id", "name"]
     readonly_fields = ["id", "created_at", "updated_at"]
 
@@ -119,8 +133,11 @@ class AdvertisementAdmin(admin.ModelAdmin):
 
 @admin.register(AdvertisingReport)
 class AdvertisingReportAdmin(admin.ModelAdmin):
-    list_display = ["campaign", "date", "spend", "impressions", "clicks", "synced_at"]
-    list_filter = ["date"]
+    list_display = [
+        "campaign", "date", "spend", "meta_spend", "meta_currency", "impressions",
+        "clicks", "synced_at",
+    ]
+    list_filter = ["date", "meta_currency"]
     readonly_fields = ["id", "created_at", "updated_at"]
 
 

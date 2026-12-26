@@ -23,6 +23,9 @@ import ContactForm from "./storefront/ContactForm";
 import { CookieBanner } from "./storefront/CookieBanner";
 import { useSiteSettings } from "./storefront/siteSettings";
 import { STOREFRONT_DEFAULTS } from "./storefront/theme";
+import { SocialLinks } from "./storefront/SocialLinks";
+import { FloatingWhatsApp } from "./storefront/FloatingWhatsApp";
+import { whatsappUrl } from "./storefront/contact";
 
 export const STYLES = `
 .sf * { box-sizing: border-box; margin: 0; }
@@ -163,6 +166,9 @@ export const STYLES = `
 .sf-footer-i { max-width: 1440px; margin: 0 auto; display: flex; justify-content: space-between; gap: 48px; }
 .sf-footer a { display: block; color: var(--sf-text); opacity: .6; text-decoration: none; margin-bottom: 8px; font-size: 14px; }
 .sf-footer a:hover { opacity: 1; }
+.sf-footer .sf-footer-social { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; max-width: 320px; }
+.sf-footer .sf-footer-social a { display: inline-flex; align-items: center; margin: 0; padding: 6px 13px; border: 1px solid color-mix(in srgb, var(--sf-text) 16%, transparent); border-radius: 9999px; font-size: 12.5px; font-weight: 700; opacity: .72; }
+.sf-footer .sf-footer-social a:hover { opacity: 1; border-color: var(--sf-primary); color: var(--sf-primary); }
 .sf-footer-copy { font-size: 12px; opacity: .4; margin-top: 12px; }
 
 /* KORAA ATTRIBUTION — every storefront, whether or not the footer is enabled */
@@ -650,12 +656,16 @@ function Newsletter({ s }: any) {
 }
 
 export function Footer({ settings, store }: FooterProps) {
+  const siteSettings = useSiteSettings();
+  const wa = whatsappUrl(store.whatsapp);
+
   return (
     <footer className="sf-footer">
       <div className="sf-footer-i">
         <div>
           <span className="sf-d" style={{ fontSize: 20, fontWeight: 800 }}>{store.name}</span>
           <p style={{ opacity: .6, marginTop: 8, maxWidth: 240, lineHeight: 1.65, fontSize: 14 }}>{str(settings.tagline, store.tagline || "Quality products, delivered.")}</p>
+          <SocialLinks store={store} settings={siteSettings} />
           <p className="sf-footer-copy">© {new Date().getFullYear()} {store.name}</p>
         </div>
         <div style={{ display: "flex", gap: 40 }}>
@@ -669,6 +679,7 @@ export function Footer({ settings, store }: FooterProps) {
             <p style={{ fontWeight: 700, marginBottom: 12, fontSize: 13 }}>Contact</p>
             {store.email && <a href={`mailto:${store.email}`}>{store.email}</a>}
             {store.phone && <a href={`tel:${store.phone}`}>{store.phone}</a>}
+            {wa && <a href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
           </div>
         </div>
       </div>
@@ -837,6 +848,12 @@ export function StorefrontRenderer() {
 
       <Foot settings={footerSection?.settings ?? {}} store={store} />
       <KoraaBadge />
+      {/* Floating chat entry point, driven by the store/merchant WhatsApp
+          number. Fixed-position so it sits outside every layout's flow. */}
+      <FloatingWhatsApp
+        phone={store.whatsapp}
+        message={`Hello ${store.name}, I have a question.`}
+      />
       {/* Fixed-position, so it sits outside the section flow and no layout has
           to leave room for it. Renders nothing unless the merchant turned it
           on in Cookies and Data Privacy. */}

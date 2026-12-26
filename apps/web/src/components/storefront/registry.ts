@@ -19,12 +19,15 @@ import type React from "react";
 import type { SectionType, StorefrontLayout } from "../../types/storefront";
 import type { FooterProps, NavbarProps, SectionProps } from "./shared";
 
+import accessories from "./layouts/accessories";
 import boutique from "./layouts/boutique";
 import editorial from "./layouts/editorial";
 import menu from "./layouts/menu";
 import service from "./layouts/service";
 import showcase from "./layouts/showcase";
+import skincare from "./layouts/skincare";
 import techgrid from "./layouts/techgrid";
+import wigs from "./layouts/wigs";
 
 export interface LayoutModule {
   /**
@@ -50,6 +53,9 @@ export const LAYOUTS: Record<StorefrontLayout, LayoutModule> = {
   classic: {},
   editorial,
   boutique,
+  wigs,
+  skincare,
+  accessories,
   menu,
   techgrid,
   showcase,

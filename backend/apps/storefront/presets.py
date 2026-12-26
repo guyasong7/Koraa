@@ -89,6 +89,211 @@ def get_base_sections(business_type: str) -> list:
             footer
         ]
 
+    elif business_type == "wigs":
+        # A wig boutique sells a look and a fit, not a generic beauty SKU.
+        # The wigs layout reads as a salon lookbook: portrait cards, texture-led
+        # categories and space for a fitting/consultation message.
+        return [
+            {
+                "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
+                "order": 1, "enabled": True,
+                "settings": {
+                    "text": "Complimentary lace customisation on every unit · Free styling consult",
+                    "bg_color": "#6b3f2a", "text_color": "#ffffff",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.HERO,
+                "order": 2, "enabled": True,
+                "settings": {
+                    "title": "Luxury hair, made to feel like yours",
+                    "subtitle": "Premium human-hair wigs, bundles and custom units — styled, fitted and delivered across Cameroon.",
+                    "button_text": "Shop the collection",
+                    "image": "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&q=80&w=2000",
+                    "overlay": True,
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.CATEGORIES,
+                "order": 3, "enabled": True,
+                "settings": {"title": "Shop by texture & length", "show_all": True},
+            },
+            {
+                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
+                "order": 4, "enabled": True,
+                "settings": {"title": "Best-selling units"},
+            },
+            {
+                "type": StorefrontSection.SectionType.CATALOG,
+                "order": 5, "enabled": True,
+                "settings": {"title": "The full collection", "show_sidebar": False},
+            },
+            {
+                "type": StorefrontSection.SectionType.ABOUT,
+                "order": 6, "enabled": True,
+                "settings": {
+                    "title": "Lace, texture, and a fit that lasts",
+                    "content": "Every unit is hand-selected for softness and density, then prepared for a natural hairline and comfortable wear. Tell us the look you want and we will match the texture, length and lace to it.",
+                    "image": "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&q=80&w=800",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.FOOTER,
+                "order": 9, "enabled": True,
+                "settings": {
+                    "tagline": "Human-hair wigs and bundles, styled and fitted with care.",
+                    "links": [
+                        {"label": "Home", "url": "/"},
+                        {"label": "Shop", "url": "/shop"},
+                        {"label": "About", "url": "/about"},
+                    ],
+                },
+            },
+        ]
+
+    elif business_type == "skincare":
+        # Skincare is a routine, not a bargain bin. The copy and section order
+        # lead with trust and a simple daily edit before the full catalogue.
+        return [
+            {
+                "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
+                "order": 1, "enabled": True,
+                "settings": {
+                    "text": "Clinically inspired daily care · Free delivery over 25,000 XAF",
+                    "bg_color": "#3f6654", "text_color": "#ffffff",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.HERO,
+                "order": 2, "enabled": True,
+                "settings": {
+                    "title": "A calmer, clearer routine starts here",
+                    "subtitle": "Gentle, effective skincare built around your skin barrier — cleansers, serums and moisturisers that earn their place on the shelf.",
+                    "button_text": "Build your routine",
+                    "image": "https://images.unsplash.com/photo-1556228578-0d85b1a4d571?auto=format&fit=crop&q=80&w=2000",
+                    "overlay": True,
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.CATEGORIES,
+                "order": 3, "enabled": True,
+                "settings": {"title": "Shop by skin concern", "show_all": True},
+            },
+            {
+                "type": StorefrontSection.SectionType.ABOUT,
+                "order": 4, "enabled": True,
+                "settings": {
+                    "title": "Formulated with purpose",
+                    "content": "We keep routines simple and ingredients purposeful. Each product is chosen for a clear role — cleanse, treat, hydrate, protect — and for skin that deserves to be treated gently.",
+                    "image": "https://images.unsplash.com/photo-1556228578-0d85b1a4d571?auto=format&fit=crop&q=80&w=800",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
+                "order": 5, "enabled": True,
+                "settings": {"title": "The daily edit"},
+            },
+            {
+                "type": StorefrontSection.SectionType.CATALOG,
+                "order": 6, "enabled": True,
+                "settings": {"title": "All skincare", "show_sidebar": False},
+            },
+            {
+                "type": StorefrontSection.SectionType.PROMO_BANNER,
+                "order": 7, "enabled": True,
+                "settings": {
+                    "title": "Not sure where to start?",
+                    "subtitle": "Tell us your skin type and concerns and we will suggest a simple routine that fits your day.",
+                    "button_text": "Find my routine",
+                    "button_url": "/shop",
+                    "image": "",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.NEWSLETTER,
+                "order": 8, "enabled": True,
+                "settings": {
+                    "title": "Skin notes, once a month",
+                    "subtitle": "New formulas, routine tips and subscriber-only offers. No noise.",
+                    "placeholder": "Enter your email",
+                    "button_text": "Subscribe",
+                },
+            },
+            footer,
+        ]
+
+    elif business_type == "accessories":
+        # Accessories complete an outfit, so the layout leans editorial:
+        # collection tiles up front and finishing-piece imagery throughout.
+        return [
+            {
+                "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
+                "order": 1, "enabled": True,
+                "settings": {
+                    "text": "Complimentary gift wrapping on orders over 25,000 XAF",
+                    "bg_color": "#6d2f4f", "text_color": "#ffffff",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.HERO,
+                "order": 2, "enabled": True,
+                "settings": {
+                    "title": "The finishing touch",
+                    "subtitle": "Jewellery, bags, watches and eyewear chosen to complete the look — timeless pieces, delivered nationwide.",
+                    "button_text": "Shop accessories",
+                    "image": "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&q=80&w=2000",
+                    "overlay": True,
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.CATEGORIES,
+                "order": 3, "enabled": True,
+                "settings": {"title": "Browse the collection", "show_all": True},
+            },
+            {
+                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
+                "order": 4, "enabled": True,
+                "settings": {"title": "Statement pieces"},
+            },
+            {
+                "type": StorefrontSection.SectionType.CATALOG,
+                "order": 5, "enabled": True,
+                "settings": {"title": "The collection", "show_sidebar": False},
+            },
+            {
+                "type": StorefrontSection.SectionType.PROMO_BANNER,
+                "order": 6, "enabled": True,
+                "settings": {
+                    "title": "Gift-ready, always",
+                    "subtitle": "Every order arrives in signature packaging. Add a handwritten note at checkout.",
+                    "button_text": "Find a gift",
+                    "button_url": "/shop",
+                    "image": "",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.ABOUT,
+                "order": 7, "enabled": True,
+                "settings": {
+                    "title": "Made to be worn, kept and handed down",
+                    "content": "We look for clean lines, considered materials and hardware that holds up. The result is a small, intentional collection that works with what you already own.",
+                    "image": "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&q=80&w=800",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.FOOTER,
+                "order": 9, "enabled": True,
+                "settings": {
+                    "tagline": "Considered accessories for every look.",
+                    "links": [
+                        {"label": "Home", "url": "/"},
+                        {"label": "Shop", "url": "/shop"},
+                        {"label": "About", "url": "/about"},
+                    ],
+                },
+            },
+        ]
+
     elif business_type == "food":
         # A takeaway is not a shop with different photographs. The menu
         # layout renders these as a sticky tab strip over a price list, so
@@ -401,6 +606,51 @@ def get_base_config(business_type: str) -> dict:
             "button_style": StorefrontConfig.ButtonStyle.PILL,
             "product_card_style": StorefrontConfig.ProductCardStyle.COMPACT,
             "layout": StorefrontConfig.Layout.BOUTIQUE,
+        }
+
+    elif business_type == "wigs":
+        # Espresso + champagne neutrals, serif-led editorial lookbook.
+        return {
+            "primary_color": "#6b3f2a",
+            "secondary_color": "#f8efe6",
+            "accent_color": "#8b5a3c",
+            "background_color": "#fffaf5",
+            "text_color": "#1c120c",
+            "font": StorefrontConfig.Font.LATO,
+            "heading_font": StorefrontConfig.Font.RALEWAY,
+            "button_style": StorefrontConfig.ButtonStyle.SQUARE,
+            "product_card_style": StorefrontConfig.ProductCardStyle.LARGE,
+            "layout": StorefrontConfig.Layout.WIGS,
+        }
+
+    elif business_type == "skincare":
+        # Sage and bone, friendly clean sans, soft cards.
+        return {
+            "primary_color": "#3f6654",
+            "secondary_color": "#eef5f0",
+            "accent_color": "#2f5142",
+            "background_color": "#fbfdfb",
+            "text_color": "#10201a",
+            "font": StorefrontConfig.Font.INTER,
+            "heading_font": StorefrontConfig.Font.OUTFIT,
+            "button_style": StorefrontConfig.ButtonStyle.ROUNDED,
+            "product_card_style": StorefrontConfig.ProductCardStyle.STANDARD,
+            "layout": StorefrontConfig.Layout.SKINCARE,
+        }
+
+    elif business_type == "accessories":
+        # Deep plum, pill buttons and compact cards for collectible pieces.
+        return {
+            "primary_color": "#6d2f4f",
+            "secondary_color": "#faf0f5",
+            "accent_color": "#8a3d63",
+            "background_color": "#fffbfd",
+            "text_color": "#1b0f16",
+            "font": StorefrontConfig.Font.LATO,
+            "heading_font": StorefrontConfig.Font.RALEWAY,
+            "button_style": StorefrontConfig.ButtonStyle.PILL,
+            "product_card_style": StorefrontConfig.ProductCardStyle.COMPACT,
+            "layout": StorefrontConfig.Layout.ACCESSORIES,
         }
 
     elif business_type == "food":

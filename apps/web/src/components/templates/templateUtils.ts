@@ -5,8 +5,11 @@ export const TEMPLATE_CATEGORIES = [
   { value: "fashion", label: "Fashion" },
   { value: "food", label: "Food & Beverage" },
   { value: "electronics", label: "Electronics" },
-  { value: "beauty", label: "Beauty & Cosmetics" },
-  { value: "general", label: "General Store" },
+  { value: "beauty", label: "Beauty" },
+  { value: "wigs", label: "Wigs & Hair" },
+  { value: "skincare", label: "Skincare" },
+  { value: "accessories", label: "Accessories" },
+  { value: "general", label: "General" },
   { value: "minimal", label: "Minimal" },
   { value: "bold", label: "Bold" },
 ];

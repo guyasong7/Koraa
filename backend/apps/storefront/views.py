@@ -627,6 +627,19 @@ def _merchant_email(store) -> str | None:
     return owner.email if owner else None
 
 
+def _public_whatsapp(store) -> str:
+    """The WhatsApp number a storefront should use for chat.
+
+    Store-level first, then the business account's own number. The fallback
+    lets a merchant set one number on their account and have every storefront
+    carry the floating WhatsApp button without repeating it per shop.
+    """
+    if store.whatsapp:
+        return store.whatsapp
+    merchant = getattr(store, "merchant", None)
+    return (getattr(merchant, "whatsapp", "") or "").strip()
+
+
 def _storefront_payload(store, request) -> dict:
     """Everything the storefront app needs to render one shop."""
     try:
@@ -674,7 +687,7 @@ def _storefront_payload(store, request) -> dict:
             "currency": store.currency,
             "email": store.email,
             "phone": store.phone,
-            "whatsapp": store.whatsapp,
+            "whatsapp": _public_whatsapp(store),
             "momo_phone": _default_momo(store),
             "merchant_email": _merchant_email(store),
             "instagram": store.instagram,

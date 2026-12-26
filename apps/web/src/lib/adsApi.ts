@@ -12,6 +12,9 @@ import type {
   AdsAdminWallet,
   AdsAuditLog,
   AdsDestinationsResponse,
+  AdsFxRate,
+  AdsFxRateCreatePayload,
+  AdsFxRatesResponse,
   AdsInvoice,
   AdsMedia,
   AdsMetaAdAccount,
@@ -128,6 +131,11 @@ export const adsApi = {
     syncMetaAccounts: () => api.post<AdsMetaSyncResponse>(`${ADMIN}/meta/sync-accounts/`),
     setDefaultAccount: (accountId: string) =>
       api.post<AdsMetaAdAccount>(`${ADMIN}/meta/accounts/${accountId}/default/`),
+    fxRates: () => api.get<AdsFxRatesResponse>(`${ADMIN}/meta/fx-rates/`),
+    createFxRate: (payload: AdsFxRateCreatePayload) =>
+      api.post<AdsFxRate>(`${ADMIN}/meta/fx-rates/`, payload),
+    setFxRateActive: (rateId: string, isActive: boolean) =>
+      api.patch<AdsFxRate>(`${ADMIN}/meta/fx-rates/${rateId}/`, { is_active: isActive }),
     metaLogs: (params?: Query) =>
       api.get<AdsPaginated<AdsMetaLog>>(`${ADMIN}/meta/logs/`, { params: clean(params) }),
 

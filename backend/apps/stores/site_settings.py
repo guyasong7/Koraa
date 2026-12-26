@@ -286,12 +286,19 @@ PANELS: list[Panel] = [
     Panel(
         key="social_links",
         title="Social Links",
-        blurb="Where your shop lives elsewhere. Shown in the storefront footer "
-              "and used by search engines to tie the accounts together.",
+        blurb="Who can see your shop, how to reach you, and where else "
+              "customers can find you. Social links appear in the storefront "
+              "footer and help search engines connect your accounts.",
         fields=[
+            Field("email", "Contact email", STRING, source="store", max_length=254,
+                  help="Shown in the storefront footer and used for customer enquiries."),
+            Field("phone", "Contact phone", STRING, source="store", max_length=20,
+                  help="Shown in the storefront footer with a tap-to-call link."),
+            Field("whatsapp", "WhatsApp number", STRING, source="store", max_length=20,
+                  help="Powers the floating WhatsApp button and chat links across "
+                       "the storefront and checkout."),
             Field("instagram", "Instagram", URL, source="store"),
             Field("facebook", "Facebook", URL, source="store"),
-            Field("whatsapp", "WhatsApp number", STRING, source="store", max_length=20),
             Field("social_x", "X / Twitter", URL, default=""),
             Field("social_tiktok", "TikTok", URL, default=""),
             Field("social_youtube", "YouTube", URL, default=""),

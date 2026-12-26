@@ -1,7 +1,7 @@
 """Stores serializers."""
 from rest_framework import serializers
 
-from apps.merchants.models import MerchantStaff
+from apps.merchants.models import Merchant, MerchantStaff
 from apps.merchants.utils_helpers import require_own_merchant
 
 from .models import Store
@@ -142,12 +142,23 @@ class StoreDetailSerializer(
 
 
 class StoreCreateSerializer(serializers.ModelSerializer):
+    # Optional vertical override so the dashboard's "what type of store?"
+    # choice can seed the matching storefront preset without mutating the
+    # merchant's account-level business type.
+    business_type = serializers.ChoiceField(
+        choices=Merchant.BusinessType.choices,
+        required=False,
+        allow_blank=True,
+        write_only=True,
+    )
+
     class Meta:
         model = Store
         fields = [
             "name", "tagline", "description",
             "currency", "country", "language",
             "email", "phone", "whatsapp",
+            "business_type",
         ]
 
     def validate_name(self, value):
@@ -163,12 +174,19 @@ class StoreCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "You've reached the store limit for your plan. Upgrade to create more stores."
             )
+        requested_type = validated_data.pop("business_type", "")
         store = Store.objects.create(merchant=merchant, **validated_data)
 
         # Auto-create storefront config + default sections
         from apps.storefront.models import StorefrontConfig, create_default_sections
-        StorefrontConfig.objects.get_or_create(store=store)
-        create_default_sections(store)
+        from apps.storefront.presets import get_base_config
+
+        business_type = requested_type or (merchant.business_type if merchant else "other")
+        StorefrontConfig.objects.get_or_create(
+            store=store,
+            defaults=get_base_config(business_type),
+        )
+        create_default_sections(store, business_type=business_type)
 
         self._notify_store_created(store, merchant)
 

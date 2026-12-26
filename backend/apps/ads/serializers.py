@@ -11,6 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
@@ -21,6 +22,7 @@ from .models import (
     Advertisement,
     AdvertisingApproval,
     AdvertisingBudget,
+    AdvertisingFxRate,
     AdvertisingInvoice,
     AdvertisingPlacement,
     AdvertisingReport,
@@ -402,6 +404,11 @@ class AdvertisingReportSerializer(serializers.ModelSerializer):
             "clicks",
             "link_clicks",
             "spend",
+            "meta_spend",
+            "meta_currency",
+            "fx_rate",
+            "fx_base_currency",
+            "fx_quote_currency",
             "billable_spend",
             "overage_amount",
             "currency",
@@ -439,6 +446,15 @@ class SellerCampaignSerializer(serializers.ModelSerializer):
             "end_time",
             "daily_limit",
             "currency",
+            "meta_currency",
+            "fx_base_currency",
+            "fx_quote_currency",
+            "fx_rate",
+            "fx_source",
+            "fx_fetched_at",
+            "fx_expires_at",
+            "meta_budget_amount",
+            "meta_budget_minor",
             "budget_total",
             "spent",
             "remaining_budget",
@@ -522,6 +538,15 @@ class AdminCampaignSerializer(serializers.ModelSerializer):
             "daily_limit",
             "daily_limit_override_date",
             "currency",
+            "meta_currency",
+            "fx_base_currency",
+            "fx_quote_currency",
+            "fx_rate",
+            "fx_source",
+            "fx_fetched_at",
+            "fx_expires_at",
+            "meta_budget_amount",
+            "meta_budget_minor",
             "budget_total",
             "spent",
             "remaining_budget",
@@ -711,6 +736,72 @@ class AdvertisingTopUpSerializer(serializers.ModelSerializer):
 
 
 # ── Meta configuration ──────────────────────────────────────────────────────
+
+
+class AdvertisingFxRateSerializer(serializers.ModelSerializer):
+    is_expired = serializers.SerializerMethodField()
+    is_valid = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AdvertisingFxRate
+        fields = [
+            "id",
+            "base_currency",
+            "quote_currency",
+            "rate",
+            "source",
+            "fetched_at",
+            "expires_at",
+            "is_active",
+            "is_expired",
+            "is_valid",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_is_expired(self, obj):
+        return bool(obj.expires_at and obj.expires_at <= timezone.now())
+
+    def get_is_valid(self, obj):
+        return bool(obj.is_active and obj.expires_at and obj.expires_at > timezone.now())
+
+
+class AdvertisingFxRateCreateSerializer(serializers.Serializer):
+    base_currency = serializers.CharField(max_length=3, required=False, default="USD")
+    quote_currency = serializers.CharField(max_length=3, required=False, default="XAF")
+    rate = serializers.DecimalField(
+        max_digits=18, decimal_places=8, min_value=Decimal("0.00000001")
+    )
+    source = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default="manual"
+    )
+    expires_at = serializers.DateTimeField()
+    fetched_at = serializers.DateTimeField(required=False)
+
+    def _currency(self, value):
+        code = str(value or "").strip().upper()
+        if len(code) != 3 or not code.isalpha():
+            raise serializers.ValidationError("Enter a valid 3-letter currency code.")
+        return code
+
+    def validate_base_currency(self, value):
+        return self._currency(value)
+
+    def validate_quote_currency(self, value):
+        return self._currency(value)
+
+    def validate(self, attrs):
+        base = attrs.get("base_currency") or "USD"
+        quote_currency = attrs.get("quote_currency") or "XAF"
+        if base == quote_currency:
+            raise serializers.ValidationError("Base and quote currencies must differ.")
+        expires_at = attrs.get("expires_at")
+        if expires_at is not None and expires_at <= timezone.now():
+            raise serializers.ValidationError(
+                {"expires_at": "The FX quote expiry must be in the future."}
+            )
+        return attrs
 
 
 class MetaAdAccountSerializer(serializers.ModelSerializer):

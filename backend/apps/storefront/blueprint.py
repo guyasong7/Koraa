@@ -68,6 +68,39 @@ PALETTES: dict[str, dict] = {
             "text_color": "#1c1017",
         },
     },
+    "espresso": {
+        "name": "Espresso",
+        "mood": "Warm, polished, salon-luxe",
+        "colors": {
+            "primary_color": "#6b3f2a",
+            "secondary_color": "#f8efe6",
+            "accent_color": "#8b5a3c",
+            "background_color": "#fffaf5",
+            "text_color": "#1c120c",
+        },
+    },
+    "sage": {
+        "name": "Sage",
+        "mood": "Clean and clinical calm",
+        "colors": {
+            "primary_color": "#3f6654",
+            "secondary_color": "#eef5f0",
+            "accent_color": "#2f5142",
+            "background_color": "#fbfdfb",
+            "text_color": "#10201a",
+        },
+    },
+    "plum": {
+        "name": "Plum",
+        "mood": "Refined and statement-led",
+        "colors": {
+            "primary_color": "#6d2f4f",
+            "secondary_color": "#faf0f5",
+            "accent_color": "#8a3d63",
+            "background_color": "#fffbfd",
+            "text_color": "#1b0f16",
+        },
+    },
     "terracotta": {
         "name": "Terracotta",
         "mood": "Warm and handmade",
@@ -243,6 +276,21 @@ CATEGORIES: dict[str, dict] = {
         "name": "Beauty & Cosmetics",
         "blurb": "Skincare, make-up, hair, fragrance",
         "recommends": {"palette": "rose_clay", "pairing": "raleway_lato", "kit": "boutique"},
+    },
+    "wigs": {
+        "name": "Wigs & Hair",
+        "blurb": "Wigs, bundles, braids, salon services",
+        "recommends": {"palette": "espresso", "pairing": "raleway_lato", "kit": "editorial"},
+    },
+    "skincare": {
+        "name": "Skincare",
+        "blurb": "Cleansers, serums, moisturisers, routines",
+        "recommends": {"palette": "sage", "pairing": "outfit_inter", "kit": "soft"},
+    },
+    "accessories": {
+        "name": "Accessories",
+        "blurb": "Jewellery, bags, watches, eyewear",
+        "recommends": {"palette": "plum", "pairing": "raleway_lato", "kit": "boutique"},
     },
     "food": {
         "name": "Food & Beverages",

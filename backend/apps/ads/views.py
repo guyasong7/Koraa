@@ -38,6 +38,7 @@ from .models import (
     AdCampaign,
     AdMedia,
     AdvertisingAuditLog,
+    AdvertisingFxRate,
     AdvertisingInvoice,
     AdvertisingReport,
     AdvertisingRequest,
@@ -64,6 +65,8 @@ from .serializers import (
     AdminRequestSerializer,
     AdminWalletSerializer,
     AdvertisingAuditLogSerializer,
+    AdvertisingFxRateCreateSerializer,
+    AdvertisingFxRateSerializer,
     AdvertisingInvoiceSerializer,
     AdvertisingReportSerializer,
     AdvertisingTopUpSerializer,
@@ -1220,7 +1223,12 @@ class AdminMetaView(APIView):
                 },
                 "meta": services.meta_overview(services.get_active_configuration()),
                 "status": meta_configuration_status(config) if config else None,
+                "wallet_currency": str(getattr(settings, "ADS_CURRENCY", "XAF")).upper(),
                 "accounts": MetaAdAccountSerializer(accounts, many=True).data,
+                "fx_rates": AdvertisingFxRateSerializer(
+                    AdvertisingFxRate.objects.order_by("-fetched_at", "-created_at")[:50],
+                    many=True,
+                ).data,
                 "placements": catalogue(config),
                 "integration_logs": MetaIntegrationLogSerializer(logs, many=True).data,
             }
@@ -1306,6 +1314,63 @@ class AdminMetaAccountDefaultView(APIView):
         except services.AdsError as exc:
             return _error(exc)
         return Response(MetaAdAccountSerializer(account).data)
+
+
+class AdminMetaFxRatesView(APIView):
+    permission_classes = [IsAuthenticated, IsAdsAdmin]
+
+    def get(self, request):
+        rates = AdvertisingFxRate.objects.order_by("-fetched_at", "-created_at")[:100]
+        return Response(
+            {
+                "rates": AdvertisingFxRateSerializer(rates, many=True).data,
+                "wallet_currency": str(getattr(settings, "ADS_CURRENCY", "XAF")).upper(),
+            }
+        )
+
+    def post(self, request):
+        serializer = AdvertisingFxRateCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return _validation_error(serializer)
+        try:
+            rate = services.create_fx_rate(
+                data=dict(serializer.validated_data),
+                actor=request.user,
+                http_request=request,
+            )
+        except services.AdsError as exc:
+            return _error(exc)
+        return Response(
+            AdvertisingFxRateSerializer(rate).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminMetaFxRateDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsAdsAdmin]
+
+    def patch(self, request, rate_id):
+        obj = AdvertisingFxRate.objects.filter(pk=rate_id).first()
+        if obj is None:
+            return Response(
+                {"error": "FX rate not found.", "code": "not_found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if "is_active" not in request.data:
+            return Response(
+                {"error": "is_active is required.", "code": "validation_error"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            obj = services.set_fx_rate_active(
+                rate_id,
+                bool(request.data.get("is_active")),
+                actor=request.user,
+                http_request=request,
+            )
+        except services.AdsError as exc:
+            return _error(exc)
+        return Response(AdvertisingFxRateSerializer(obj).data)
 
 
 class AdminMetaLogsView(APIView):

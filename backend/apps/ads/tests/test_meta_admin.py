@@ -353,7 +353,7 @@ def test_sync_meta_accounts_updates_creates_and_logs(admin_user, meta_config, fa
     assert audit.metadata == {"created": 1, "updated": 1}
 
 
-def test_sync_meta_accounts_prefers_configured_currency_and_switches_default(
+def test_sync_meta_accounts_prefers_preferred_then_wallet_currency_and_keeps_default(
     meta_config, fake_meta, settings, monkeypatch
 ):
     rows = [
@@ -394,22 +394,10 @@ def test_sync_meta_accounts_prefers_configured_currency_and_switches_default(
     assert usd.is_default is False
     assert MetaAdAccount.objects.filter(is_default=True).count() == 1
 
-    # If the current default has the wrong currency it is replaced by a
-    # matching account (and the configured preferred id wins when present).
+    # With no default, an unknown preferred id falls back to a matching
+    # wallet-currency account when one exists.
     MetaAdAccount.objects.update(is_default=False)
-    MetaAdAccount.objects.filter(pk=usd.pk).update(is_default=True)
     settings.META_AD_ACCOUNT_ID = "999"
-    services.sync_meta_accounts()
-    a.refresh_from_db()
-    b.refresh_from_db()
-    usd.refresh_from_db()
-    assert a.is_default is True
-    assert b.is_default is False
-    assert usd.is_default is False
-
-    settings.META_AD_ACCOUNT_ID = ""
-    MetaAdAccount.objects.update(is_default=False)
-    MetaAdAccount.objects.filter(pk=usd.pk).update(is_default=True)
     services.sync_meta_accounts()
     a.refresh_from_db()
     b.refresh_from_db()
@@ -419,8 +407,24 @@ def test_sync_meta_accounts_prefers_configured_currency_and_switches_default(
     assert usd.is_default is False
     assert MetaAdAccount.objects.filter(is_default=True).count() == 1
 
+    # An existing active default (even USD, bridged by FX) is preserved by
+    # sync; admin choice is not silently overridden by currency.
+    MetaAdAccount.objects.update(is_default=False)
+    MetaAdAccount.objects.filter(pk=usd.pk).update(is_default=True)
+    settings.META_AD_ACCOUNT_ID = ""
+    services.sync_meta_accounts()
+    a.refresh_from_db()
+    b.refresh_from_db()
+    usd.refresh_from_db()
+    assert usd.is_default is True
+    assert a.is_default is False
+    assert b.is_default is False
+    assert MetaAdAccount.objects.filter(is_default=True).count() == 1
 
-def test_sync_meta_accounts_never_defaults_mismatched_currency(meta_config, fake_meta, monkeypatch):
+
+def test_sync_meta_accounts_defaults_active_usd_account_when_no_matching_currency(
+    meta_config, fake_meta, monkeypatch
+):
     rows = [
         {
             "id": "111",
@@ -436,15 +440,14 @@ def test_sync_meta_accounts_never_defaults_mismatched_currency(meta_config, fake
     services.sync_meta_accounts()
     usd = MetaAdAccount.objects.get(ad_account_id="act_111")
     assert usd.currency == "USD"
-    assert usd.is_default is False
-    assert not MetaAdAccount.objects.filter(is_default=True).exists()
+    assert usd.is_default is True
+    assert MetaAdAccount.objects.filter(is_default=True).count() == 1
 
-    # A stale mismatched default is cleared rather than left behind.
-    MetaAdAccount.objects.filter(pk=usd.pk).update(is_default=True)
+    # A USD default remains the active default on the next sync.
     services.sync_meta_accounts()
     usd.refresh_from_db()
-    assert usd.is_default is False
-    assert not MetaAdAccount.objects.filter(is_default=True).exists()
+    assert usd.is_default is True
+    assert MetaAdAccount.objects.filter(is_default=True).count() == 1
 
 
 def test_sync_meta_accounts_errors_and_missing_config(meta_config, fake_meta):
@@ -494,10 +497,12 @@ def test_set_default_meta_account_validation_and_audit(admin_user, meta_config):
         action="meta.default_account_set", actor_id=admin_user.id
     ).exists()
 
-    with pytest.raises(services.AdsError) as wrong_currency:
-        services.set_default_meta_account(usd.id, actor=admin_user)
-    assert wrong_currency.value.status_code == 400
-    assert "XAF" in wrong_currency.value.message
+    # Any active currency can be the default; launch resolves FX separately.
+    updated_usd = services.set_default_meta_account(usd.id, actor=admin_user)
+    assert updated_usd.is_default is True
+    second.refresh_from_db()
+    assert second.is_default is False
+    assert MetaAdAccount.objects.filter(is_default=True).count() == 1
 
     second.is_active = False
     second.save(update_fields=["is_active"])
@@ -665,11 +670,13 @@ def test_admin_meta_sync_accounts_and_default_endpoints(
     account.refresh_from_db()
     assert account.is_default is False
 
-    wrong_currency = admin_client.post(
+    usd_default = admin_client.post(
         f"{ADMIN_API}/meta/accounts/{usd.id}/default/", {}, format="json"
     )
-    assert wrong_currency.status_code == 400
-    assert "XAF" in wrong_currency.data["error"]
+    assert usd_default.status_code == 200
+    assert usd_default.data["is_default"] is True
+    second.refresh_from_db()
+    assert second.is_default is False
     missing = admin_client.post(
         f"{ADMIN_API}/meta/accounts/{uuid.uuid4()}/default/", {}, format="json"
     )

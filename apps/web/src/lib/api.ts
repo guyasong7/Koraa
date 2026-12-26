@@ -609,6 +609,8 @@ export interface StoreCreateData {
   country: string;
   language?: string;
   is_registered?: boolean;
+  /** Storefront preset to seed with; defaults to the merchant's business type. */
+  business_type?: string;
 }
 
 export interface StoreUpdateData {
@@ -1061,6 +1063,8 @@ export interface SiteSettingsResponse {
     name: string;
     favicon: string | null;
     social_image: string | null;
+    email: string;
+    phone: string;
     instagram: string;
     facebook: string;
     whatsapp: string;

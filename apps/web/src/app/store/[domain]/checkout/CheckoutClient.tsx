@@ -11,6 +11,7 @@ import {
 import { apiErrorMessage, parseApiError } from "@/lib/apiErrors";
 import { trackEvent } from "@/lib/analytics";
 import { STOREFRONT_DEFAULTS } from "@/components/storefront/theme";
+import { FloatingWhatsApp } from "@/components/storefront/FloatingWhatsApp";
 import { formatPrice } from "@/components/storefront/shared";
 import {
   isPlausibleEmail,
@@ -50,6 +51,7 @@ type StoreTheme = {
   button_style: string;
   momo_phone: string | null;
   merchant_email: string | null;
+  whatsapp: string | null;
 };
 
 /**
@@ -183,6 +185,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           button_style: data.config.button_style || "rounded",
           momo_phone: data.store.momo_phone || null,
           merchant_email: data.store.merchant_email || null,
+          whatsapp: data.store.whatsapp || null,
         });
       }
     }).catch((err) => {
@@ -490,6 +493,13 @@ export default function CheckoutClient({ domain }: { domain: string }) {
 
   // ── Whole-page outcomes ────────────────────────────────────────────────────
 
+  const whatsappButton = (
+    <FloatingWhatsApp
+      phone={theme?.whatsapp}
+      message={theme ? `Hello ${theme.name}, I need help with my order.` : undefined}
+    />
+  );
+
   if (shopBlocked && state.kind === "form") {
     return (
       <div style={{ ...shellStyle, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -508,6 +518,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
             Back to the shop
           </Link>
         </div>
+        {whatsappButton}
       </div>
     );
   }
@@ -523,6 +534,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           <h1>Checking your payment</h1>
           <p>One moment — we are confirming your payment with the provider.</p>
         </div>
+        {whatsappButton}
       </div>
     );
   }
@@ -545,6 +557,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
             Continue shopping
           </Link>
         </div>
+        {whatsappButton}
       </div>
     );
   }
@@ -572,6 +585,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
             Back to the shop
           </Link>
         </div>
+        {whatsappButton}
       </div>
     );
   }
@@ -592,6 +606,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           {state.reference && <div className="co-ref">{state.reference}</div>}
           <p style={{ fontSize: 13, opacity: 0.55 }}>Do not close this tab — we are waiting for your provider.</p>
         </div>
+        {whatsappButton}
       </div>
     );
   }
@@ -922,6 +937,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           </p>
         </div>
       </div>
+      {whatsappButton}
     </div>
   );
 }

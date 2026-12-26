@@ -611,7 +611,36 @@ def build_ad_set_payload(campaign, request_obj, meta_account) -> dict:
     end = campaign.end_time
     if start is None or end is None:
         raise MetaValidationError("Campaign start and end times must be set.")
-    lifetime_minor = meta_account.to_meta_minor(campaign.budget_total)
+    account_currency = str(getattr(meta_account, "currency", "") or "").upper()
+    snapshot_currency = str(getattr(campaign, "meta_currency", "") or "").upper()
+    if account_currency and snapshot_currency and account_currency != snapshot_currency:
+        raise MetaValidationError(
+            "The Meta ad account currency does not match the campaign launch snapshot."
+        )
+    # Prefer the frozen launch conversion; fall back for legacy campaigns and
+    # lightweight test doubles that only provide a minor-unit converter.
+    frozen_minor = int(getattr(campaign, "meta_budget_minor", 0) or 0)
+    if frozen_minor > 0:
+        lifetime_minor = frozen_minor
+    else:
+        campaign_currency = str(
+            getattr(campaign, "currency", "") or account_currency or "XAF"
+        ).upper()
+        if account_currency and campaign_currency != account_currency:
+            from . import fx
+
+            try:
+                quote = fx.quote_from_snapshot(campaign)
+                _, lifetime_minor = fx.convert_budget_to_meta(
+                    campaign.budget_total,
+                    campaign_currency,
+                    account_currency,
+                    quote,
+                )
+            except fx.FxError as exc:
+                raise MetaValidationError(str(exc)) from exc
+        else:
+            lifetime_minor = meta_account.to_meta_minor(campaign.budget_total)
     return {
         "name": f"{campaign.name[:220]} — traffic"[:255],
         "campaign_id": campaign.meta_campaign_id,

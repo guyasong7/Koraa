@@ -17,11 +17,14 @@ export interface LayoutChoice {
 }
 
 export const LAYOUT_CHOICES: LayoutChoice[] = [
-  { key: "classic",   label: "Classic",   description: "Banner hero, product grid, about block." },
-  { key: "editorial", label: "Editorial", description: "Full-bleed lookbook, large portrait tiles." },
-  { key: "boutique",  label: "Boutique",  description: "Split hero with a filtered catalogue sidebar." },
-  { key: "menu",      label: "Menu",      description: "Tabbed price list, with hours and a call-to-order bar." },
-  { key: "techgrid",  label: "Technical", description: "Dense spec cards with filter rail." },
-  { key: "showcase",  label: "Showcase",  description: "Typographic tiles for products with no photos." },
-  { key: "service",   label: "Service",   description: "Centred hero and a list of offerings." },
+  { key: "classic",     label: "Classic",     description: "Banner hero, product grid, about block." },
+  { key: "editorial",   label: "Editorial",   description: "Full-bleed lookbook, large portrait tiles." },
+  { key: "boutique",    label: "Boutique",    description: "Split hero with a filtered catalogue sidebar." },
+  { key: "wigs",        label: "Wigs & Hair", description: "Salon lookbook with arched portraits and texture tiles." },
+  { key: "skincare",    label: "Skincare",    description: "Calm routine-led layout with concern tiles and a daily edit." },
+  { key: "accessories", label: "Accessories", description: "Collection cover, mosaic edits and compact shelves." },
+  { key: "menu",        label: "Menu",        description: "Tabbed price list, with hours and a call-to-order bar." },
+  { key: "techgrid",    label: "Technical",   description: "Dense spec cards with filter rail." },
+  { key: "showcase",    label: "Showcase",    description: "Typographic tiles for products with no photos." },
+  { key: "service",     label: "Service",     description: "Centred hero and a list of offerings." },
 ];

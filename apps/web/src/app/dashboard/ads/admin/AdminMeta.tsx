@@ -11,6 +11,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { adsApi } from "@/lib/adsApi";
 import type {
+  AdsFxRate,
+  AdsFxRateCreatePayload,
   AdsHealthResult,
   AdsMetaAdAccount,
   AdsMetaConfiguration,
@@ -98,6 +100,18 @@ export default function AdminMeta() {
   const [syncError, setSyncError] = useState("");
   const [accountError, setAccountError] = useState("");
   const [defaultBusy, setDefaultBusy] = useState("");
+
+  const [fxBusy, setFxBusy] = useState("");
+  const [fxCreating, setFxCreating] = useState(false);
+  const [fxError, setFxError] = useState("");
+  const [fxErrors, setFxErrors] = useState<Record<string, string>>({});
+  const [fxBase, setFxBase] = useState("USD");
+  const [fxQuote, setFxQuote] = useState("XAF");
+  const [fxRateValue, setFxRateValue] = useState("");
+  const [fxSource, setFxSource] = useState("manual");
+  const [fxExpiresAt, setFxExpiresAt] = useState(() =>
+    toLocalInput(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()),
+  );
 
   const [logOk, setLogOk] = useState("");
   const [logPage, setLogPage] = useState(1);
@@ -254,6 +268,74 @@ export default function AdminMeta() {
     }
   }
 
+  async function handleCreateFx(event: FormEvent) {
+    event.preventDefault();
+    setFxError("");
+    setFxErrors({});
+    const base = fxBase.trim().toUpperCase();
+    const quote = fxQuote.trim().toUpperCase();
+    const expiresAt = fromLocalInput(fxExpiresAt);
+    const nextErrors: Record<string, string> = {};
+    if (!/^[A-Z]{3}$/.test(base)) {
+      nextErrors.base_currency = "Enter a 3-letter currency code.";
+    }
+    if (!/^[A-Z]{3}$/.test(quote)) {
+      nextErrors.quote_currency = "Enter a 3-letter currency code.";
+    }
+    if (base && quote && base === quote) {
+      nextErrors.quote_currency = "Base and quote currencies must differ.";
+    }
+    const rateNumber = Number(fxRateValue);
+    if (!fxRateValue.trim() || !Number.isFinite(rateNumber) || rateNumber <= 0) {
+      nextErrors.rate = "Enter a positive FX rate.";
+    }
+    if (!expiresAt) {
+      nextErrors.expires_at = "Choose when this quote expires.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFxErrors(nextErrors);
+      return;
+    }
+    setFxCreating(true);
+    try {
+      const payload: AdsFxRateCreatePayload = {
+        base_currency: base,
+        quote_currency: quote,
+        rate: fxRateValue.trim(),
+        source: fxSource.trim() || "manual",
+        expires_at: expiresAt as string,
+      };
+      await adsApi.admin.createFxRate(payload);
+      toast.success(`FX quote saved: 1 ${base} = ${rateNumber} ${quote}`);
+      setFxRateValue("");
+      setFxSource("manual");
+      setFxExpiresAt(
+        toLocalInput(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()),
+      );
+      await refreshMeta();
+    } catch (err) {
+      const parsed = parseFormError(err, "Could not save the FX quote.");
+      setFxErrors(parsed.fields);
+      setFxError(parsed.message);
+    } finally {
+      setFxCreating(false);
+    }
+  }
+
+  async function handleToggleFx(rate: AdsFxRate) {
+    setFxBusy(rate.id);
+    setFxError("");
+    try {
+      await adsApi.admin.setFxRateActive(rate.id, !rate.is_active);
+      toast.success(rate.is_active ? "FX quote deactivated" : "FX quote activated");
+      await refreshMeta();
+    } catch (err) {
+      setFxError(parseFormError(err, "Could not update the FX quote.").message);
+    } finally {
+      setFxBusy("");
+    }
+  }
+
   if (metaQuery.isLoading && !data) {
     return <LoadingBlock label="Loading Meta integration…" />;
   }
@@ -280,6 +362,23 @@ export default function AdminMeta() {
   const status =
     config?.effective_status ?? data.status ?? data.meta.status;
   const accounts = data.accounts ?? [];
+  const walletCurrency = data.wallet_currency || "XAF";
+  const fxRates = data.fx_rates ?? [];
+  const defaultAccount = accounts.find((account) => account.is_default) ?? null;
+  const defaultNeedsFx = Boolean(
+    defaultAccount && defaultAccount.currency !== walletCurrency,
+  );
+  const defaultHasValidFx = Boolean(
+    defaultAccount &&
+      fxRates.some(
+        (rate) =>
+          rate.is_valid &&
+          ((rate.base_currency === defaultAccount.currency &&
+            rate.quote_currency === walletCurrency) ||
+            (rate.quote_currency === defaultAccount.currency &&
+              rate.base_currency === walletCurrency)),
+      ),
+  );
   const logs = logsQuery.data?.results ?? [];
   const logCount = logsQuery.data?.count ?? 0;
 
@@ -724,7 +823,7 @@ export default function AdminMeta() {
 
       <Panel
         title="Ad accounts"
-        description="Ad accounts available to Koraa Ads. The default account must use the platform currency (XAF)."
+        description={`Ad accounts available to Koraa Ads. Accounts may settle in any currency; the wallet settles in ${walletCurrency}. Campaigns on a different currency require an unexpired FX quote at launch.`}
         action={
           <button
             type="button"
@@ -771,7 +870,14 @@ export default function AdminMeta() {
                     <td>
                       <span className="ads-code">{account.ad_account_id}</span>
                     </td>
-                    <td>{account.currency}</td>
+                    <td>
+                      {account.currency}
+                      {account.currency !== walletCurrency && (
+                        <span style={{ display: "block", marginTop: 4 }}>
+                          <ToneBadge tone="warning">FX required</ToneBadge>
+                        </span>
+                      )}
+                    </td>
                     <td>{account.timezone || "—"}</td>
                     <td>
                       <ToneBadge tone={account.is_active ? "success" : "neutral"}>
@@ -797,6 +903,170 @@ export default function AdminMeta() {
                           Set default
                         </button>
                       )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel
+        title="FX rates"
+        description={`The Ads wallet settles in ${walletCurrency}. Meta ad accounts may settle in another currency (for example USD); every launch freezes an unexpired quote below and uses it for all campaign spend reconciliation.`}
+      >
+        {defaultNeedsFx && !defaultHasValidFx && (
+          <InlineAlert tone="warning">
+            <strong>Default ad account needs an FX quote.</strong> The default account
+            settles in {defaultAccount?.currency}, but there is no active unexpired{" "}
+            {defaultAccount?.currency}/{walletCurrency} quote. Campaign launches will be
+            rejected until you add one below.
+          </InlineAlert>
+        )}
+        {fxError && <InlineAlert tone="danger">{fxError}</InlineAlert>}
+        <form className="ads-form" onSubmit={(event) => void handleCreateFx(event)} noValidate>
+          <div className="ads-form-grid">
+            <FormField
+              label="Base currency"
+              error={fxErrors.base_currency}
+              hint="For example USD"
+            >
+              <input
+                className={`ads-input${fxErrors.base_currency ? " ads-input--error" : ""}`}
+                maxLength={3}
+                placeholder="USD"
+                value={fxBase}
+                onChange={(event) => {
+                  setFxBase(event.target.value);
+                  setFxErrors((prev) => ({ ...prev, base_currency: "" }));
+                }}
+              />
+            </FormField>
+            <FormField
+              label="Quote currency"
+              error={fxErrors.quote_currency}
+              hint={`Wallet currency is ${walletCurrency}`}
+            >
+              <input
+                className={`ads-input${fxErrors.quote_currency ? " ads-input--error" : ""}`}
+                maxLength={3}
+                placeholder={walletCurrency}
+                value={fxQuote}
+                onChange={(event) => {
+                  setFxQuote(event.target.value);
+                  setFxErrors((prev) => ({ ...prev, quote_currency: "" }));
+                }}
+              />
+            </FormField>
+            <FormField
+              label="Rate (1 base = quote)"
+              error={fxErrors.rate}
+              hint="Example: 600 means 1 USD = 600 XAF"
+            >
+              <input
+                className={`ads-input${fxErrors.rate ? " ads-input--error" : ""}`}
+                inputMode="decimal"
+                placeholder="600"
+                value={fxRateValue}
+                onChange={(event) => {
+                  setFxRateValue(event.target.value);
+                  setFxErrors((prev) => ({ ...prev, rate: "" }));
+                }}
+              />
+            </FormField>
+            <FormField label="Source" optional error={fxErrors.source}>
+              <input
+                className="ads-input"
+                placeholder="manual"
+                value={fxSource}
+                onChange={(event) => setFxSource(event.target.value)}
+              />
+            </FormField>
+            <FormField
+              label="Expires at"
+              error={fxErrors.expires_at}
+              hint="Launches require an unexpired quote. Existing campaigns keep their frozen launch rate."
+            >
+              <input
+                type="datetime-local"
+                className={`ads-input${fxErrors.expires_at ? " ads-input--error" : ""}`}
+                value={fxExpiresAt}
+                onChange={(event) => {
+                  setFxExpiresAt(event.target.value);
+                  setFxErrors((prev) => ({ ...prev, expires_at: "" }));
+                }}
+              />
+            </FormField>
+          </div>
+          <div className="ads-actions">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={fxCreating}>
+              {fxCreating ? <SpinIcon /> : null}
+              {fxCreating ? "Saving FX quote…" : "Add FX quote"}
+            </button>
+            <span className="ads-hint">
+              Saved quotes are immutable so past launches stay auditable. Add a new quote
+              to update pricing; campaigns already launched keep their snapshot.
+            </span>
+          </div>
+        </form>
+        {fxRates.length === 0 ? (
+          <EmptyState
+            icon={InformationCircleIcon}
+            title="No FX quotes yet"
+            description={`Add an active quote whenever the default Meta ad account settles in a currency other than ${walletCurrency}.`}
+          />
+        ) : (
+          <div className="ads-table-wrap" style={{ marginTop: 16 }}>
+            <table className="ads-table ads-table--compact">
+              <thead>
+                <tr>
+                  <th>Pair</th>
+                  <th className="ads-num">Rate</th>
+                  <th>Source</th>
+                  <th>Fetched</th>
+                  <th>Expires</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fxRates.map((rate) => (
+                  <tr key={rate.id}>
+                    <td>
+                      <strong>
+                        {rate.base_currency}/{rate.quote_currency}
+                      </strong>
+                    </td>
+                    <td className="ads-num">
+                      1 {rate.base_currency} ={" "}
+                      {Number(rate.rate).toLocaleString("en-GB", {
+                        maximumFractionDigits: 8,
+                      })}{" "}
+                      {rate.quote_currency}
+                    </td>
+                    <td>{rate.source || "—"}</td>
+                    <td>{formatDateTime(rate.fetched_at)}</td>
+                    <td>{formatDateTime(rate.expires_at)}</td>
+                    <td>
+                      {rate.is_expired ? (
+                        <ToneBadge tone="neutral">Expired</ToneBadge>
+                      ) : rate.is_active ? (
+                        <ToneBadge tone="success">Active</ToneBadge>
+                      ) : (
+                        <ToneBadge tone="warning">Inactive</ToneBadge>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={fxBusy === rate.id || (rate.is_expired && !rate.is_active)}
+                        onClick={() => void handleToggleFx(rate)}
+                      >
+                        {fxBusy === rate.id ? <SpinIcon /> : null}
+                        {rate.is_active ? "Deactivate" : "Activate"}
+                      </button>
                     </td>
                   </tr>
                 ))}

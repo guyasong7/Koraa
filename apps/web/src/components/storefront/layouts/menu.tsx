@@ -49,6 +49,8 @@ import {
   ShoppingBag03Icon,
   Restaurant02Icon,
 } from "@hugeicons/core-free-icons";
+import { SocialLinks } from "../SocialLinks";
+import { useSiteSettings } from "../siteSettings";
 
 const styles = `
 /* ── Chrome ─────────────────────────────────────────────────────────────
@@ -404,6 +406,7 @@ function MenuNavbar({ store, cfg }: NavbarProps) {
  * be an opening time or a street.
  */
 function MenuFooter({ settings, store }: FooterProps) {
+  const siteSettings = useSiteSettings();
   const links = linkList(settings.links, [
     { label: "Menu", url: "#" },
     { label: "Specials", url: "#" },
@@ -422,13 +425,12 @@ function MenuFooter({ settings, store }: FooterProps) {
           <p className="sf-mn-foot-tag">
             {str(settings.tagline, store.tagline || "Freshly made, every day.")}
           </p>
-          {(store.instagram || store.facebook || whatsapp) && (
-            <div className="sf-mn-social">
-              {store.instagram && <a href={store.instagram} target="_blank" rel="noopener">Instagram</a>}
-              {store.facebook && <a href={store.facebook} target="_blank" rel="noopener">Facebook</a>}
-              {whatsapp && <a href={whatsapp} target="_blank" rel="noopener">WhatsApp</a>}
-            </div>
-          )}
+          <SocialLinks
+            store={store}
+            settings={siteSettings}
+            className="sf-mn-social"
+            extraLinks={whatsapp ? [{ key: "whatsapp", label: "WhatsApp", href: whatsapp }] : []}
+          />
         </div>
 
         {hours.length > 0 && (

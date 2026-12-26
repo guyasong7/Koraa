@@ -803,6 +803,34 @@ export default function AdminCampaigns({
                     { label: "Pause reason", value: detail.pause_reason || "—" },
                     { label: "Request ID", value: detail.request_id },
                     { label: "Meta account", value: detail.meta_account || "—" },
+                    {
+                      label: "Meta account currency",
+                      value: detail.meta_currency || detail.currency,
+                    },
+                    {
+                      label: "Meta budget snapshot",
+                      value: `${formatMoney(
+                        detail.meta_budget_amount,
+                        detail.meta_currency || detail.currency,
+                      )} (${formatNumber(detail.meta_budget_minor)} minor units)`,
+                    },
+                    {
+                      label: "FX snapshot",
+                      value:
+                        detail.meta_currency && detail.meta_currency !== detail.currency
+                          ? detail.fx_rate
+                            ? `1 ${detail.fx_base_currency} = ${Number(
+                                detail.fx_rate,
+                              ).toLocaleString("en-GB", {
+                                maximumFractionDigits: 8,
+                              })} ${detail.fx_quote_currency}${
+                                detail.fx_expires_at
+                                  ? ` · expires ${formatDateTime(detail.fx_expires_at)}`
+                                  : ""
+                              }`
+                            : "Missing launch snapshot"
+                          : "Same as wallet (1:1)",
+                    },
                     { label: "Meta campaign ID", value: detail.meta_campaign_id || "—" },
                     { label: "Publish attempts", value: formatNumber(detail.publish_attempts) },
                     {
@@ -979,6 +1007,7 @@ export default function AdminCampaigns({
                         <th className="ads-num">Impressions</th>
                         <th className="ads-num">Clicks</th>
                         <th className="ads-num">Spend</th>
+                        <th className="ads-num">Meta spend</th>
                         <th className="ads-num">Billable</th>
                         <th className="ads-num">Overage</th>
                         <th className="ads-num">CTR</th>
@@ -992,6 +1021,21 @@ export default function AdminCampaigns({
                           <td className="ads-num">{formatNumber(report.clicks)}</td>
                           <td className="ads-num">
                             {formatMoney(report.spend, report.currency)}
+                          </td>
+                          <td className="ads-num">
+                            {report.meta_currency
+                              ? formatMoney(report.meta_spend, report.meta_currency)
+                              : "—"}
+                            {report.fx_rate &&
+                              report.meta_currency &&
+                              report.meta_currency !== report.currency && (
+                                <span className="ads-hint" style={{ display: "block" }}>
+                                  @{" "}
+                                  {Number(report.fx_rate).toLocaleString("en-GB", {
+                                    maximumFractionDigits: 8,
+                                  })}
+                                </span>
+                              )}
                           </td>
                           <td className="ads-num">
                             {formatMoney(report.billable_spend, report.currency)}

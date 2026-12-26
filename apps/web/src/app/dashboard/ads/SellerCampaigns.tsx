@@ -493,6 +493,24 @@ export default function SellerCampaigns({
                     { label: "Meta status", value: detail.meta_status || "—" },
                     { label: "Delivery", value: detail.delivery_status || "—" },
                     {
+                      label: "Meta account currency",
+                      value: detail.meta_currency || detail.currency,
+                    },
+                    ...(detail.meta_currency && detail.meta_currency !== detail.currency
+                      ? [
+                          {
+                            label: "FX rate (locked at launch)",
+                            value: detail.fx_rate
+                              ? `1 ${detail.fx_base_currency} = ${Number(
+                                  detail.fx_rate,
+                                ).toLocaleString("en-GB", {
+                                  maximumFractionDigits: 8,
+                                })} ${detail.fx_quote_currency}`
+                              : "Not available",
+                          },
+                        ]
+                      : []),
+                    {
                       label: "Start",
                       value: detail.start_time ? formatDateTime(detail.start_time) : "—",
                     },
@@ -632,6 +650,7 @@ export default function SellerCampaigns({
                         <th className="ads-num">Impressions</th>
                         <th className="ads-num">Clicks</th>
                         <th className="ads-num">Spend</th>
+                        <th className="ads-num">Meta spend</th>
                         <th className="ads-num">Billable</th>
                         <th className="ads-num">CTR</th>
                       </tr>
@@ -644,6 +663,21 @@ export default function SellerCampaigns({
                           <td className="ads-num">{formatNumber(report.clicks)}</td>
                           <td className="ads-num">
                             {formatMoney(report.spend, report.currency)}
+                          </td>
+                          <td className="ads-num">
+                            {report.meta_currency
+                              ? formatMoney(report.meta_spend, report.meta_currency)
+                              : "—"}
+                            {report.fx_rate &&
+                              report.meta_currency &&
+                              report.meta_currency !== report.currency && (
+                                <span className="ads-hint" style={{ display: "block" }}>
+                                  @{" "}
+                                  {Number(report.fx_rate).toLocaleString("en-GB", {
+                                    maximumFractionDigits: 8,
+                                  })}
+                                </span>
+                              )}
                           </td>
                           <td className="ads-num">
                             {formatMoney(report.billable_spend, report.currency)}
