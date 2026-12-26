@@ -16,6 +16,7 @@ import { adsApi } from "@/lib/adsApi";
 import type { AdsTopUpSummary } from "@/lib/adsTypes";
 import { apiErrorMessage } from "@/lib/apiErrors";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 import {
   EmptyState,
   FormField,
@@ -175,6 +176,10 @@ export default function SellerWallet({ onCreate }: { onCreate?: () => void }) {
     try {
       const response = await adsApi.createTopup(cleanAmount, cleanPhone);
       const summary = response.data;
+      posthog.capture("ads_wallet_topup_started", {
+        amount: Number(cleanAmount) || null,
+        status: summary.status,
+      });
       setTopupSummary(summary);
       handledRef.current = "";
       if (summary.successful || summary.settled) {

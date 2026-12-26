@@ -13,7 +13,9 @@
  * 404, since a crawler that has been pointed here should be told "nothing to
  * index", not "something is broken".
  */
+import { after } from "next/server";
 import { getStorefrontByDomain } from "@/lib/api";
+import { flushServerLogs, serverLog } from "@/lib/posthog-logs";
 
 function xml(urls: Array<{ loc: string; lastmod?: string }>) {
   const body = urls
@@ -38,6 +40,11 @@ export async function GET(
 
   const payload = await getStorefrontByDomain(domain);
   if (!payload || payload.locked) {
+    serverLog("info", "storefront sitemap.xml: shop locked or unresolved, serving empty sitemap", {
+      route: "/store/[domain]/sitemap.xml",
+      locked: Boolean(payload?.locked),
+    });
+    after(flushServerLogs);
     return new Response(xml([]), { status: 200, headers });
   }
 

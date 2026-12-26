@@ -6,6 +6,7 @@ import { Loading03Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { domainApi, type DomainOrder, type DomainPayResult } from "@/lib/api";
 import { isPlausibleMsisdn } from "@/lib/momo";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 import { FieldError, InlineAlert } from "./DomainUi";
 import { apiError, fmtXaf, parseApiError } from "./utils";
 
@@ -216,6 +217,10 @@ export default function OrderPayControl({
     stopPolling();
     try {
       const { data } = await domainApi.payOrder(order.id, phone.trim());
+      posthog.capture("domain_order_payment_submitted", {
+        order_id: order.id,
+        status: data.status,
+      });
       setLastData(data);
       if (data.status === "completed") {
         setPhase("success");
