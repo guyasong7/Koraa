@@ -111,17 +111,24 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 # ─── Email Verification ───────────────────────────────────────────────────────
 
-class OTPRequestSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+#: One message for every OTP-confirm failure — an unknown email, a wrong code,
+#: an expired code and an exhausted code are indistinguishable to the caller on
+#: purpose. Telling them apart would let an attacker enumerate accounts (does
+#: this address exist?) and learn how close a guess was, for no benefit to a
+#: legitimate user who simply re-requests a code.
+OTP_FAILED_MESSAGE = "Invalid or expired code."
 
-    def validate_email(self, value):
-        try:
-            self._user = User.objects.get(email=value)
-        except User.DoesNotExist:
-            raise serializers.ValidationError("No account found with this email.")
-        if self._user.is_verified:
-            raise serializers.ValidationError("Email is already verified.")
-        return value
+
+class OTPRequestSerializer(serializers.Serializer):
+    """Validate the shape of an OTP request only.
+
+    Deliberately does **not** look the user up. Whether the address exists, is
+    already verified, or is in its resend cooldown are all decided in the view,
+    which answers identically in every case so this endpoint cannot be used to
+    discover which emails have accounts.
+    """
+
+    email = serializers.EmailField()
 
 
 class OTPVerifySerializer(serializers.Serializer):
@@ -129,19 +136,16 @@ class OTPVerifySerializer(serializers.Serializer):
     otp = serializers.CharField(min_length=6, max_length=6)
 
     def validate(self, attrs):
+        # Generic failure for an unknown email. Resolved here so the view does
+        # not have to distinguish "no user" from "wrong code" in its response.
         try:
             user = User.objects.get(email=attrs["email"])
         except User.DoesNotExist:
-            raise serializers.ValidationError({"email": "No account found."})
+            raise serializers.ValidationError({"detail": OTP_FAILED_MESSAGE})
 
-        otp_obj = (
-            EmailVerificationOTP.objects
-            .filter(user=user, is_used=False)
-            .order_by("-created_at")
-            .first()
-        )
+        otp_obj = EmailVerificationOTP.latest_active(user)
         if not otp_obj or not otp_obj.verify(attrs["otp"]):
-            raise serializers.ValidationError({"otp": "Invalid or expired OTP."})
+            raise serializers.ValidationError({"detail": OTP_FAILED_MESSAGE})
 
         attrs["user"] = user
         return attrs

@@ -127,7 +127,22 @@ class EmailVerificationOTP(models.Model):
     6-digit OTP for email verification.
     Stored as SHA-256 hash for security.
     Expires after 10 minutes.
+
+    Security posture (see apps/accounts/views.py and serializers.py):
+      * ``attempts`` caps wrong guesses per code. A 6-digit code is only a
+        million possibilities; without a ceiling on guesses it is brute-forceable
+        inside its own 10-minute lifetime. Five is enough for a fat-fingered
+        human and far too few to search even a sliver of the space.
+      * ``last_sent_at`` backs a resend cooldown so the endpoint cannot be used
+        to mail-bomb an address.
+      * The comparison is constant-time (``secrets.compare_digest``) so a wrong
+        code does not leak its distance from the right one through timing.
     """
+
+    #: Wrong guesses allowed before a code is burned and must be replaced.
+    MAX_ATTEMPTS = 5
+    #: Minimum seconds between two codes for the same user.
+    RESEND_COOLDOWN_SECONDS = 60
 
     user = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="email_otps"
@@ -136,6 +151,10 @@ class EmailVerificationOTP(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     is_used = models.BooleanField(default=False)
+    #: Wrong guesses so far against this code.
+    attempts = models.PositiveIntegerField(default=0)
+    #: When this code was (re)issued — backs the resend cooldown.
+    last_sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Email Verification OTP"
@@ -147,6 +166,28 @@ class EmailVerificationOTP(models.Model):
         super().save(*args, **kwargs)
 
     @classmethod
+    def latest_active(cls, user):
+        """The most recent unspent code for ``user``, or None."""
+        return (
+            cls.objects.filter(user=user, is_used=False)
+            .order_by("-created_at")
+            .first()
+        )
+
+    @classmethod
+    def can_resend(cls, user):
+        """True when ``user`` may be sent a fresh code right now.
+
+        Only the time since the last *sent* code matters. A user with no live
+        code can always be sent one.
+        """
+        live = cls.latest_active(user)
+        if live is None or live.last_sent_at is None:
+            return True
+        elapsed = (timezone.now() - live.last_sent_at).total_seconds()
+        return elapsed >= cls.RESEND_COOLDOWN_SECONDS
+
+    @classmethod
     def generate(cls, user):
         """Generate and store a new OTP for the user. Invalidates old ones."""
         cls.objects.filter(user=user, is_used=False).update(is_used=True)
@@ -156,18 +197,40 @@ class EmailVerificationOTP(models.Model):
             user=user,
             otp_hash=otp_hash,
             expires_at=timezone.now() + timezone.timedelta(minutes=10),
+            last_sent_at=timezone.now(),
         )
         return otp, instance
 
     def verify(self, raw_otp: str) -> bool:
-        """Verify a raw OTP string against the stored hash."""
+        """Verify a raw OTP string against the stored hash.
+
+        Returns True and spends the code on success. On a wrong guess it records
+        the attempt atomically (so concurrent guesses cannot each see the old
+        count) and burns the code once ``MAX_ATTEMPTS`` is reached.
+        """
         if self.is_used or timezone.now() > self.expires_at:
             return False
+        if self.attempts >= self.MAX_ATTEMPTS:
+            # Already exhausted — treat any further guess as a failure without
+            # even comparing, so an exhausted code cannot be probed further.
+            return False
+
         incoming_hash = hashlib.sha256(raw_otp.encode()).hexdigest()
-        if incoming_hash == self.otp_hash:
+        if secrets.compare_digest(incoming_hash, self.otp_hash):
             self.is_used = True
             self.save(update_fields=["is_used"])
             return True
+
+        # Wrong guess: increment under a fresh DB read so two tabs guessing at
+        # once cannot both read the same count and both write it back.
+        type(self).objects.filter(pk=self.pk).update(
+            attempts=models.F("attempts") + 1
+        )
+        self.refresh_from_db(fields=["attempts"])
+        if self.attempts >= self.MAX_ATTEMPTS:
+            # Lock the code out entirely once the ceiling is hit.
+            type(self).objects.filter(pk=self.pk).update(is_used=True)
+            self.is_used = True
         return False
 
 

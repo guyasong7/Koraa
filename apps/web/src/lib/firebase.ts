@@ -327,15 +327,11 @@ export async function registerWithEmail(
   const result = await sdk.createUserWithEmailAndPassword(auth, email, password);
   await sdk.updateProfile(result.user, { displayName: fullName });
 
-  try {
-    await sdk.sendEmailVerification(result.user, actionCodeSettings());
-  } catch {
-    // The account already exists by this point, so a rejection here must not
-    // reject the sign-up. It used to: a rate-limited verification email
-    // reported the whole registration as failed, and the retry it invited came
-    // back "email-already-in-use" — the user locked out of an account that had
-    // been created perfectly well. Settings has a resend button for this.
-  }
+  // No `sendEmailVerification` here on purpose. Verification is now handled by
+  // our own 6-digit OTP (apps/web/src/components/EmailVerificationOtp.tsx), and
+  // firing Firebase's link email too would send the new account two
+  // differently-worded verification emails within seconds. The register page
+  // shows the OTP step after sign-up; see its `needsVerification` state.
 
   return result.user.getIdToken();
 }

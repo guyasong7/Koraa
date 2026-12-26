@@ -29,6 +29,7 @@ import logging
 
 from .firebase import verify_firebase_id_token
 from . import firebase_admin_links
+from .throttles import OTPRequestThrottle, OTPVerifyThrottle
 
 from .models import EmailVerificationOTP, PasswordResetToken
 from .serializers import (
@@ -38,6 +39,7 @@ from .serializers import (
     UserUpdateSerializer,
     OTPRequestSerializer,
     OTPVerifySerializer,
+    OTP_FAILED_MESSAGE,
     PasswordResetRequestSerializer,
     PasswordResetConfirmSerializer,
     ChangePasswordSerializer,
@@ -90,41 +92,18 @@ class RegisterView(generics.CreateAPIView):
         )
 
     def _send_verification_email(self, user, otp):
-        """
-        Attempt to send a Firebase Admin link-based verification email.
+        """Send the 6-digit verification code.
 
-        If Firebase has no account for this address yet (the user just
-        registered with OTP only and has no Firebase UID), fall back to the
-        OTP email so verification still works.
+        OTP-only, deliberately. The registration flow used to try a Firebase
+        Admin link first; that produced two problems. It sent a *second*,
+        differently-worded email a moment after this one (Firebase's own
+        ``sendEmailVerification`` fires client-side too), and when the link path
+        failed it fell back to this email mid-stream, so whether a user got a
+        link or a code depended on Firebase state. Verification now rides one
+        channel — this code — and Django owns the verified flag, mirroring it
+        onto Firebase best-effort in ``VerifyEmailOTPView``.
         """
         dashboard_url = settings.KORAA_DASHBOARD_URL.rstrip("/")
-        try:
-            action_link = firebase_admin_links.generate_email_verification_link(user.email)
-            html_message = render_to_string("emails/verify_email_link.html", {
-                "action_link": action_link,
-                "user_name": user.full_name or "",
-                "dashboard_url": dashboard_url,
-            })
-            send_mail(
-                subject="Verify your Koraa account",
-                message=(
-                    f"Click to verify your email:\n\n{action_link}\n\n"
-                    "This link expires in 24 hours."
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[user.email],
-                fail_silently=False,
-                html_message=html_message,
-            )
-            return
-        except Exception as exc:
-            logger.warning(
-                "Firebase Admin link generation failed for %s, "
-                "falling back to OTP: %s",
-                user.email, exc,
-            )
-
-        # Fallback: OTP-based email (works even without a Firebase account).
         html_message = render_to_string("emails/verify_email.html", {
             "otp": otp,
             "dashboard_url": dashboard_url,
@@ -187,71 +166,92 @@ class LogoutView(APIView):
 
 # ─── Email Verification ───────────────────────────────────────────────────────
 
+#: Every OTP-request response is this string, whatever actually happened —
+#: an unknown address, an already-verified account, or a live cooldown. The
+#: caller learns only "if this is your address, look in your inbox", which is
+#: what keeps the endpoint from being an account-existence oracle.
+OTP_REQUEST_MESSAGE = "If an account exists, a verification code has been sent."
+
+
 @extend_schema(tags=["auth"])
 class RequestEmailOTPView(APIView):
-    """Send a new 6-digit OTP to the user's email."""
+    """Send a new 6-digit verification code to the user's email.
+
+    Hardened against the three abuses a send endpoint invites:
+
+      * **Enumeration** — the response never reveals whether the address has an
+        account or is already verified; all outcomes answer identically.
+      * **Mail-bombing** — a per-user resend cooldown
+        (``EmailVerificationOTP.RESEND_COOLDOWN_SECONDS``) means one address is
+        mailed at most once a minute.
+      * **Hammering** — ``OTPRequestThrottle`` caps the endpoint per IP.
+
+    A code is only ever actually generated and mailed when the account exists,
+    is unverified, and has cleared the cooldown; every other path still returns
+    the same 200.
+    """
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [OTPRequestThrottle]
     serializer_class = OTPRequestSerializer
 
     def post(self, request):
         serializer = OTPRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer._user
-        otp, _ = EmailVerificationOTP.generate(user)
-        dashboard_url = settings.KORAA_DASHBOARD_URL.rstrip("/")
+        email = serializer.validated_data["email"]
 
-        # Try a Firebase Admin link first; fall back to the OTP email.
-        try:
-            action_link = firebase_admin_links.generate_email_verification_link(user.email)
-            html_message = render_to_string("emails/verify_email_link.html", {
-                "action_link": action_link,
-                "user_name": user.full_name or "",
-                "dashboard_url": dashboard_url,
-            })
-            send_mail(
-                subject="Verify your Koraa account",
-                message=(
-                    f"Click to verify your email:\n\n{action_link}\n\n"
-                    "This link expires in 24 hours."
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[user.email],
-                fail_silently=False,
-                html_message=html_message,
-            )
-        except Exception as exc:
-            logger.warning(
-                "Firebase Admin link generation failed for %s, "
-                "falling back to OTP: %s",
-                user.email, exc,
-            )
-            html_message = render_to_string("emails/verify_email.html", {
-                "otp": otp,
-                "dashboard_url": dashboard_url,
-            })
-            send_mail(
-                subject="Your Koraa verification code",
-                message=f"Your code is: {otp}\n\nExpires in 10 minutes.",
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[user.email],
-                fail_silently=False,
-                html_message=html_message,
-            )
-        return Response({"message": "Verification code sent."})
+        user = User.objects.filter(email=email).first()
+        if user and not user.is_verified and EmailVerificationOTP.can_resend(user):
+            otp, _ = EmailVerificationOTP.generate(user)
+            try:
+                self._send_code(user, otp)
+            except Exception:
+                # A mail-server failure is ours, not the caller's — log it and
+                # keep the generic response so a broken SMTP config is not
+                # distinguishable from "no such account".
+                logger.exception("Failed to send verification OTP to %s", email)
+
+        return Response({"message": OTP_REQUEST_MESSAGE})
+
+    def _send_code(self, user, otp):
+        dashboard_url = settings.KORAA_DASHBOARD_URL.rstrip("/")
+        html_message = render_to_string("emails/verify_email.html", {
+            "otp": otp,
+            "dashboard_url": dashboard_url,
+        })
+        send_mail(
+            subject="Your Koraa verification code",
+            message=f"Your code is: {otp}\n\nExpires in 10 minutes.",
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+            html_message=html_message,
+        )
 
 
 @extend_schema(tags=["auth"])
 class VerifyEmailOTPView(APIView):
-    """Confirm the 6-digit OTP to mark email as verified."""
+    """Confirm the 6-digit OTP to mark email as verified.
+
+    On success Django sets ``is_verified`` and then mirrors that onto the
+    Firebase account best-effort (see ``mark_email_verified``). The Firebase
+    call is outside the request's essential path: a failure there must not
+    fail the confirm, because Django is the source of truth for the flag.
+    """
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [OTPVerifyThrottle]
     serializer_class = OTPVerifySerializer
 
     def post(self, request):
         serializer = OTPVerifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
+
         user.is_verified = True
         user.save(update_fields=["is_verified"])
+
+        # Best-effort sync; cannot raise, and never blocks the success response.
+        firebase_admin_links.mark_email_verified(user.email)
+
         return Response({"message": "Email verified successfully."})
 
 

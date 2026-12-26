@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth";
 import { merchantApi } from "@/lib/api";
 import KoraaLogo from "@/components/KoraaLogo";
+import EmailVerificationOtp from "@/components/EmailVerificationOtp";
 import { toast } from "@/lib/toast";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -168,6 +169,27 @@ export default function OnboardingPage() {
               {step === 2 && "Taking you to your dashboard…"}
             </p>
           </div>
+
+          {/* Email verification, surfaced here as well as on the register page
+              so someone who skipped it (or landed here on a fresh device) can
+              finish it without hunting through Settings. Hidden once verified
+              and on the final step, where the account is already usable. */}
+          {step < 2 && user && !user.is_verified && (
+            <div
+              style={{
+                marginBottom: 20,
+                padding: 16,
+                borderRadius: 12,
+                border: "1px solid var(--brand-tint-border)",
+                background: "var(--brand-tint)",
+              }}
+            >
+              <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600, color: "var(--brand-text)" }}>
+                Verify your email to secure your account
+              </p>
+              <EmailVerificationOtp email={user.email} compact />
+            </div>
+          )}
 
           {step < 2 && (
             <ol className="auth-split__steps">
