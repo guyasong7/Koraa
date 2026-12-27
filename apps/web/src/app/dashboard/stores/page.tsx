@@ -9,6 +9,7 @@ import { storeApi, Store, StoreCreateData } from "@/lib/api";
 import { apiErrorMessage, parseApiError } from "@/lib/apiErrors";
 import { storefrontHost, storefrontUrl } from "@/lib/rootDomain";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -204,7 +205,11 @@ function CreateStoreModal({ onClose }: { onClose: () => void }) {
   const createMutation = useMutation({
     mutationFn: (data: StoreCreateData) =>
       storeApi.create(data).then(r => r.data),
-    onSuccess: (store) => {
+    onSuccess: (store, variables) => {
+      posthog.capture("store_created", {
+        store_id: store.id,
+        business_type: variables.business_type,
+      });
       queryClient.invalidateQueries({ queryKey: ["stores"] });
       toast.success(`🎉 "${store.name}" created successfully!`);
       onClose();
@@ -467,7 +472,11 @@ export default function StoresPage() {
 
   const publishMutation = useMutation({
     mutationFn: (id: string) => storeApi.publish(id),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["stores"] }); toast.success("Store is now live! 🎉"); },
+    onSuccess: (_res, id) => {
+      posthog.capture("store_published", { store_id: id });
+      queryClient.invalidateQueries({ queryKey: ["stores"] });
+      toast.success("Store is now live! 🎉");
+    },
     onError: () => toast.error("Failed to publish store."),
   });
 

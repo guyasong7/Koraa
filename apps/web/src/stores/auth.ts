@@ -1,6 +1,26 @@
 import { create } from "zustand";
 import { authApi, UserProfile, RegisterData } from "@/lib/api";
 import { firebaseSignOut } from "@/lib/firebase";
+import posthog from "posthog-js";
+
+// Ties everything PostHog captures to the Koraa user id (never the email, which
+// is PII and can change). Email/name go on the person. Skipped when the user is
+// already the identified person, so refreshes via fetchMe don't re-identify.
+function identifyUser(user: UserProfile) {
+  if (!posthog.__loaded || !user?.id) return;
+  if (posthog.get_distinct_id() === user.id) return;
+  posthog.identify(user.id, {
+    email: user.email,
+    name: user.full_name,
+    role: user.role,
+    is_pro: user.is_pro,
+    merchant_tier: user.merchant_tier,
+  });
+}
+
+function resetIdentity() {
+  if (posthog.__loaded) posthog.reset();
+}
 
 interface AuthState {
   user: UserProfile | null;
@@ -26,6 +46,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.setItem("koraa_access", data.access);
       localStorage.setItem("koraa_refresh", data.refresh);
       const meRes = await authApi.me();
+      identifyUser(meRes.data);
+      posthog.capture("user_logged_in", { method: "password" });
       set({ user: meRes.data, isAuthenticated: true });
     } finally {
       set({ isLoading: false });
@@ -39,6 +61,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.setItem("koraa_access", data.access);
       localStorage.setItem("koraa_refresh", data.refresh);
       const meRes = await authApi.me();
+      identifyUser(meRes.data);
+      posthog.capture("user_logged_in", { method: provider });
       set({ user: meRes.data, isAuthenticated: true });
     } finally {
       set({ isLoading: false });
@@ -53,6 +77,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.setItem("koraa_access", data.access);
       localStorage.setItem("koraa_refresh", data.refresh);
       const meRes = await authApi.me();
+      identifyUser(meRes.data);
+      posthog.capture("user_signed_up", { method: "password" });
       set({ user: meRes.data, isAuthenticated: true });
     } finally {
       set({ isLoading: false });
@@ -80,12 +106,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     localStorage.removeItem("koraa_access");
     localStorage.removeItem("koraa_refresh");
+    // Captured before reset so it is attributed to the user who signed out.
+    posthog.capture("user_logged_out");
+    resetIdentity();
     set({ user: null, isAuthenticated: false });
   },
 
   fetchMe: async () => {
     try {
       const { data } = await authApi.me();
+      identifyUser(data);
       set({ user: data, isAuthenticated: true });
     } catch {
       set({ user: null, isAuthenticated: false });

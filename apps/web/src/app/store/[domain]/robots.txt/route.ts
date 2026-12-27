@@ -15,7 +15,9 @@
  * body: an empty robots.txt means "crawl everything", which is the wrong answer
  * to "we could not work out whose shop this is".
  */
+import { after } from "next/server";
 import { getStorefrontByDomain, getStorefrontRobots } from "@/lib/api";
+import { flushServerLogs, serverLog } from "@/lib/posthog-logs";
 
 const DISALLOW_ALL = "User-agent: *\nDisallow: /\n";
 
@@ -32,8 +34,20 @@ export async function GET(
 
   const payload = await getStorefrontByDomain(domain);
   const slug: string | undefined = payload?.store?.slug;
-  if (!slug) return new Response(DISALLOW_ALL, { status: 200, headers });
+  if (!slug) {
+    serverLog("warn", "storefront robots.txt: shop not resolved, serving blanket Disallow", {
+      route: "/store/[domain]/robots.txt",
+    });
+    after(flushServerLogs);
+    return new Response(DISALLOW_ALL, { status: 200, headers });
+  }
 
   const body = await getStorefrontRobots(slug);
+  if (body == null) {
+    serverLog("warn", "storefront robots.txt: backend returned no rules, serving blanket Disallow", {
+      route: "/store/[domain]/robots.txt",
+    });
+    after(flushServerLogs);
+  }
   return new Response(body ?? DISALLOW_ALL, { status: 200, headers });
 }

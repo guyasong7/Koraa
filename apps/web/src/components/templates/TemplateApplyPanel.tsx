@@ -22,6 +22,7 @@ import {
 } from "@/lib/api";
 import { useIsSignedIn } from "@/hooks/useIsSignedIn";
 import { toast } from "@/lib/toast";
+import posthog from "posthog-js";
 import { apiErrorMessage } from "@/lib/apiErrors";
 import { previewUrlFor } from "./templateUtils";
 
@@ -91,6 +92,10 @@ export default function TemplateApplyPanel({
     setGate(null);
     try {
       const { data } = await templateApi.apply(selectedStoreId, template.id);
+      posthog.capture("template_applied", {
+        template_slug: template.slug,
+        store_id: selectedStoreId,
+      });
       setResult(data);
       const storeName =
         stores.find((s) => s.id === selectedStoreId)?.name || "your store";
