@@ -2160,6 +2160,44 @@ export async function getDomainPrices(): Promise<DomainPriceList | null> {
   }
 }
 
+/**
+ * Published, approved marketplace templates, for `/sitemap.xml`.
+ *
+ * The public endpoint already filters out drafts, pending reviews, rejected
+ * uploads and unscanned packages in `TemplateViewSet.get_queryset`, so this
+ * only has to page through the result. Returns `null` when the API cannot be
+ * reached: the sitemap still lists every static page rather than failing a
+ * build with no backend running.
+ */
+export async function getSitemapTemplates(): Promise<
+  Pick<Template, "slug" | "created_at" | "published_at">[] | null
+> {
+  try {
+    const API = serverApiBase();
+    const templates: Pick<Template, "slug" | "created_at" | "published_at">[] =
+      [];
+
+    // The endpoint paginates at 48 items max; 20 pages is plenty for now and
+    // stops a runaway response from hanging the sitemap forever.
+    for (let page = 1; page <= 20; page += 1) {
+      const res = await fetch(`${API}/templates/?page=${page}&page_size=48`, {
+        next: { revalidate: 3600 },
+      });
+      if (!res.ok) break;
+
+      const data = await res.json();
+      const batch = Array.isArray(data) ? data : data?.results ?? [];
+      templates.push(...batch);
+
+      if (Array.isArray(data) || !data?.next || batch.length === 0) break;
+    }
+
+    return templates;
+  } catch {
+    return null;
+  }
+}
+
 export const domainApi = {
   // Public (no auth interceptor — a 401 here should surface, not redirect).
   prices: () => publicApi.get<DomainPriceList>("/domains/prices/"),
