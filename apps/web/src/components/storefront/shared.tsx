@@ -21,6 +21,8 @@ import type {
 } from "../../types/storefront";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
   FavouriteIcon,
   Mail01Icon,
   PinLocation01Icon,
@@ -123,6 +125,249 @@ export function useMounted(): boolean {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   return mounted;
+}
+
+// ── Hero slideshow ───────────────────────────────────────────────────────────
+//
+// A hero can carry several slides in `settings.slides`, each inheriting any
+// field it leaves empty from the old top-level `title`/`subtitle`/`image`
+// settings. A shop that never opens the slideshow editor therefore keeps its
+// single-slide markup and behaviour; controls only appear once there is more
+// than one slide to move between.
+
+export interface HeroSlide {
+  title: string;
+  subtitle: string;
+  button_text: string;
+  button_url: string;
+  image: string;
+  /** `undefined` keeps each layout's historical overlay default. */
+  overlay?: boolean;
+}
+
+export interface HeroSlideshow {
+  slides: HeroSlide[];
+  index: number;
+  current: HeroSlide;
+  autoplay: boolean;
+  interval: number;
+  loop: boolean;
+  transition: "fade" | "slide";
+  pause_on_hover: boolean;
+  show_arrows: boolean;
+  show_dots: boolean;
+  setIndex: (index: number) => void;
+  next: () => void;
+  prev: () => void;
+  pauseHandlers: {
+    onMouseEnter: () => void;
+    onMouseLeave: () => void;
+    onFocus: () => void;
+    onBlur: () => void;
+  };
+}
+
+const HERO_INTERVAL_MIN = 1500;
+const HERO_INTERVAL_MAX = 30000;
+
+function clampInterval(value: unknown): number {
+  const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
+  if (!Number.isFinite(n)) return 5000;
+  return Math.min(HERO_INTERVAL_MAX, Math.max(HERO_INTERVAL_MIN, Math.round(n)));
+}
+
+/** Normalise free-form hero settings into the slides and behaviour to render. */
+export function heroSlideshow(settings: Record<string, unknown> = {}): Omit<
+  HeroSlideshow,
+  "index" | "current" | "setIndex" | "next" | "prev" | "pauseHandlers"
+> {
+  const base: HeroSlide = {
+    title: str(settings.title),
+    subtitle: str(settings.subtitle),
+    button_text: str(settings.button_text),
+    button_url: str(settings.button_url),
+    image: str(settings.image),
+    overlay: typeof settings.overlay === "boolean" ? settings.overlay : undefined,
+  };
+
+  const raw = Array.isArray(settings.slides) ? settings.slides : [];
+  const slides: HeroSlide[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const slide = item as Record<string, unknown>;
+    const hasContent =
+      str(slide.title) !== "" ||
+      str(slide.subtitle) !== "" ||
+      str(slide.button_text) !== "" ||
+      str(slide.button_url) !== "" ||
+      str(slide.image) !== "" ||
+      typeof slide.overlay === "boolean";
+    if (!hasContent) continue;
+    slides.push({
+      title: str(slide.title, base.title),
+      subtitle: str(slide.subtitle, base.subtitle),
+      button_text: str(slide.button_text, base.button_text),
+      button_url: str(slide.button_url, base.button_url),
+      image: str(slide.image, base.image),
+      overlay: typeof slide.overlay === "boolean" ? slide.overlay : base.overlay,
+    });
+  }
+
+  return {
+    slides: slides.length > 0 ? slides : [base],
+    autoplay: bool(settings.autoplay, true),
+    interval: clampInterval(settings.interval),
+    loop: bool(settings.loop, true),
+    transition: settings.transition === "slide" ? "slide" : "fade",
+    pause_on_hover: bool(settings.pause_on_hover, true),
+    show_arrows: bool(settings.show_arrows, true),
+    show_dots: bool(settings.show_dots, true),
+  };
+}
+
+/** State, autoplay timer and accessible navigation for a storefront hero. */
+export function useHeroSlides(settings: Record<string, unknown> = {}): HeroSlideshow {
+  const config = useMemo(() => heroSlideshow(settings), [settings]);
+  const [index, setIndexState] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const count = config.slides.length;
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduceMotion(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+
+  useEffect(() => {
+    setIndexState(prev => Math.max(0, Math.min(prev, count - 1)));
+  }, [count]);
+
+  const goTo = useCallback(
+    (target: number) => {
+      setIndexState(() => {
+        if (count < 1) return 0;
+        if (config.loop) return ((target % count) + count) % count;
+        return Math.max(0, Math.min(target, count - 1));
+      });
+    },
+    [count, config.loop],
+  );
+
+  const next = useCallback(() => {
+    setIndexState(prev => {
+      if (count < 2) return 0;
+      if (prev >= count - 1) return config.loop ? 0 : prev;
+      return prev + 1;
+    });
+  }, [count, config.loop]);
+
+  const prev = useCallback(() => {
+    setIndexState(prev => {
+      if (count < 2) return 0;
+      if (prev <= 0) return config.loop ? count - 1 : prev;
+      return prev - 1;
+    });
+  }, [count, config.loop]);
+
+  useEffect(() => {
+    if (count < 2 || !config.autoplay || paused || reduceMotion) return;
+    if (index >= count - 1 && !config.loop) return;
+    const timer = window.setInterval(() => {
+      setIndexState(prev => {
+        if (prev < count - 1) return prev + 1;
+        return config.loop ? 0 : prev;
+      });
+    }, config.interval);
+    return () => window.clearInterval(timer);
+  }, [count, config.autoplay, config.interval, config.loop, paused, reduceMotion, index]);
+
+  const pauseHandlers = useMemo(
+    () => ({
+      onMouseEnter: () => {
+        if (config.pause_on_hover) setPaused(true);
+      },
+      onMouseLeave: () => {
+        if (config.pause_on_hover) setPaused(false);
+      },
+      onFocus: () => {
+        if (config.pause_on_hover) setPaused(true);
+      },
+      onBlur: () => {
+        if (config.pause_on_hover) setPaused(false);
+      },
+    }),
+    [config.pause_on_hover],
+  );
+
+  const safeIndex = Math.max(0, Math.min(index, count - 1));
+  return {
+    ...config,
+    index: safeIndex,
+    current: config.slides[safeIndex] ?? config.slides[0],
+    setIndex: goTo,
+    next,
+    prev,
+    pauseHandlers,
+  };
+}
+
+/**
+ * Arrow and dot controls for a hero slideshow. Renders nothing on a shop with
+ * a single slide, so the classic hero stays exactly as it was.
+ */
+export function HeroSlideshowControls({
+  show,
+  className = "sf-hs",
+}: {
+  show: HeroSlideshow;
+  className?: string;
+}) {
+  if (show.slides.length < 2) return null;
+  if (!show.show_arrows && !show.show_dots) return null;
+
+  return (
+    <div className={className}>
+      {show.show_arrows && (
+        <>
+          <button
+            type="button"
+            className="sf-hs-arrow"
+            onClick={show.prev}
+            aria-label="Previous slide"
+          >
+            <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
+          </button>
+          <button
+            type="button"
+            className="sf-hs-arrow"
+            onClick={show.next}
+            aria-label="Next slide"
+          >
+            <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+          </button>
+        </>
+      )}
+      {show.show_dots && (
+        <div className="sf-hs-dots" role="tablist" aria-label="Hero slides">
+          {show.slides.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              role="tab"
+              aria-selected={i === show.index}
+              aria-label={`Slide ${i + 1} of ${show.slides.length}`}
+              className={i === show.index ? "sf-hs-dot sf-hs-dot-on" : "sf-hs-dot"}
+              onClick={() => show.setIndex(i)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ── Facets ────────────────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@ from apps.themes.models import Template, Theme
 
 User = get_user_model()
 PASSWORD = "Koraa@2024!"
-NEW_TYPES = ("wigs", "skincare", "accessories")
+NEW_TYPES = ("wigs", "skincare", "accessories", "home", "crafts", "digital", "perfume")
 
 
 def make_store(business_type="retail", *, slug=None, **store_extra):
@@ -79,6 +79,10 @@ class TestVerticalPresets:
             ("wigs", "wigs", "#6b3f2a"),
             ("skincare", "skincare", "#3f6654"),
             ("accessories", "accessories", "#6d2f4f"),
+            ("home", "home", "#15803d"),
+            ("crafts", "crafts", "#b45309"),
+            ("digital", "digital", "#4f46e5"),
+            ("perfume", "perfume", "#a40001"),
         ],
     )
     def test_base_config_matches_vertical(self, business_type, layout, palette):
@@ -113,6 +117,10 @@ class TestVerticalPresets:
             ("wigs", "espresso", "raleway_lato", "editorial", "wigs"),
             ("skincare", "sage", "outfit_inter", "soft", "skincare"),
             ("accessories", "plum", "raleway_lato", "boutique", "accessories"),
+            ("home", "deep_forest", "outfit_nunito", "soft", "home"),
+            ("crafts", "saffron", "poppins_inter", "soft", "crafts"),
+            ("digital", "ocean", "outfit_inter", "soft", "digital"),
+            ("perfume", "crimson", "raleway_lato", "editorial", "perfume"),
         ],
     )
     def test_blueprint_recommends_matching_vertical(
@@ -132,6 +140,7 @@ class TestVerticalPresets:
         assert palettes["espresso"]["primary_color"] == "#6b3f2a"
         assert palettes["sage"]["primary_color"] == "#3f6654"
         assert palettes["plum"]["primary_color"] == "#6d2f4f"
+        assert palettes["crimson"]["primary_color"] == "#a40001"
 
 
 @pytest.mark.django_db

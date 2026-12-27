@@ -6,6 +6,7 @@ import {
   CartButton,
   EmptyCatalog,
   FacetProvider,
+  HeroSlideshowControls,
   ProductCard,
   QuickViewProvider,
   applyFacet,
@@ -14,6 +15,7 @@ import {
   linkList,
   str,
   useFacet,
+  useHeroSlides,
 } from "./storefront/shared";
 import type { FooterProps, NavbarProps } from "./storefront/shared";
 import { resolveLayout, resolveLayoutKey } from "./storefront/registry";
@@ -50,6 +52,7 @@ export const STYLES = `
 .sf-actions { display: flex; align-items: center; gap: 6px; }
 .sf-btn { background: none; border: none; cursor: pointer; padding: 8px; border-radius: 8px; color: var(--sf-text); display: flex; align-items: center; transition: background .15s; }
 .sf-btn:hover { background: rgba(0,0,0,0.05); }
+.sf-acct { text-decoration: none; }
 .sf-lang { background: none; border: none; font-weight: 600; font-size: 13px; color: var(--sf-text); cursor: pointer; outline: none; }
 .sf-badge { position: absolute; top: 2px; right: 2px; background: var(--sf-primary); color: #fff; font-size: 10px; font-weight: 700; width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
 .sf-search-desktop { flex: 1; max-width: 320px; position: relative; }
@@ -72,8 +75,23 @@ export const STYLES = `
 .sf-hero-tag { display: inline-block; padding: 4px 14px; background: var(--sf-primary); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border-radius: 9999px; margin-bottom: 18px; }
 .sf-hero-h { font-size: clamp(34px,4.5vw,54px); font-weight: 800; color: #fff; line-height: 1.1; margin-bottom: 14px; max-width: 520px; }
 .sf-hero-p { color: rgba(255,255,255,.85); font-size: 16px; line-height: 1.65; margin-bottom: 32px; max-width: 440px; }
-.sf-hero-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--sf-primary); color: #fff; font-weight: 700; font-size: 15px; padding: 13px 30px; border-radius: var(--sf-r,10px); border: none; cursor: pointer; transition: filter .2s, transform .2s; }
+.sf-hero-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--sf-primary); color: #fff; font-weight: 700; font-size: 15px; padding: 13px 30px; border-radius: var(--sf-r,10px); border: none; cursor: pointer; text-decoration: none; transition: filter .2s, transform .2s; }
 .sf-hero-btn:hover { filter: brightness(1.1); transform: translateY(-2px); }
+
+/* HERO SLIDESHOW — shared controls and transition, used by every layout */
+.sf-hs { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: none; }
+.sf-hs > * { pointer-events: auto; }
+.sf-hs-arrow { width: 34px; height: 34px; border-radius: 9999px; border: none; background: rgba(255,255,255,.9); color: #111; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.22); transition: transform .15s, background .15s; }
+.sf-hs-arrow:hover { background: #fff; transform: scale(1.05); }
+.sf-hs-dots { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 9999px; background: rgba(17,17,17,.28); backdrop-filter: blur(6px); }
+.sf-hs-dot { width: 8px; height: 8px; padding: 0; border: none; border-radius: 9999px; background: rgba(255,255,255,.55); cursor: pointer; transition: width .2s, background .2s; }
+.sf-hs-dot-on { width: 22px; background: #fff; }
+.sf [data-sf-slide-enter] { animation: sf-hs-fade .45s ease both; }
+.sf [data-sf-transition="slide"] [data-sf-slide-enter] { animation-name: sf-hs-slide; }
+@keyframes sf-hs-fade { from { opacity: .35; } to { opacity: 1; } }
+@keyframes sf-hs-slide { from { opacity: .4; transform: translateX(22px); } to { opacity: 1; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { .sf [data-sf-slide-enter] { animation: none; } }
+@media (max-width: 600px) { .sf-hs-arrow { width: 30px; height: 30px; } }
 
 /* CATALOG */
 .sf-catalog { max-width: 1440px; margin: 0 auto; padding: 40px; display: flex; gap: 32px; align-items: flex-start; }
@@ -167,7 +185,7 @@ export const STYLES = `
 .sf-footer a { display: block; color: var(--sf-text); opacity: .6; text-decoration: none; margin-bottom: 8px; font-size: 14px; }
 .sf-footer a:hover { opacity: 1; }
 .sf-footer .sf-footer-social { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; max-width: 320px; }
-.sf-footer .sf-footer-social a { display: inline-flex; align-items: center; margin: 0; padding: 6px 13px; border: 1px solid color-mix(in srgb, var(--sf-text) 16%, transparent); border-radius: 9999px; font-size: 12.5px; font-weight: 700; opacity: .72; }
+.sf-footer .sf-footer-social a { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; margin: 0; padding: 0; border: 1px solid color-mix(in srgb, var(--sf-text) 16%, transparent); border-radius: 9999px; opacity: .78; transition: opacity .15s, border-color .15s, color .15s; }
 .sf-footer .sf-footer-social a:hover { opacity: 1; border-color: var(--sf-primary); color: var(--sf-primary); }
 .sf-footer-copy { font-size: 12px; opacity: .4; margin-top: 12px; }
 
@@ -412,6 +430,14 @@ export function Navbar({ store, cfg }: NavbarProps) {
               <option value="fr">FR</option>
             </select>
           </div>
+          <a
+            href="/account"
+            className="sf-btn sf-acct"
+            aria-label="Account and orders"
+            title="Account & orders"
+          >
+            <HugeiconsIcon icon={UserCircleIcon} size={20} />
+          </a>
           <CartButton />
           {/* `.sf-links` is display:none under 900px, so without this the menu
               the merchant typed in is unreachable on a phone. */}
@@ -438,6 +464,9 @@ export function Navbar({ store, cfg }: NavbarProps) {
               {l.label}
             </a>
           ))}
+          <a href="/account" className="sf-link" onClick={() => setMenuOpen(false)}>
+            Account &amp; orders
+          </a>
         </nav>
       )}
     </header>
@@ -445,26 +474,31 @@ export function Navbar({ store, cfg }: NavbarProps) {
 }
 
 function Hero({ s, store }: any) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
-  const hasImage = !!s.settings.image;
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
+  const hasImage = !!cur.image;
   // When no custom image, always show the overlay so the gradient fallback
   // has the same dark-left treatment as the image variant.
   // When a custom image is uploaded, only show the overlay if the merchant
   // explicitly switched it on — otherwise the dark gradient hides the image
   // and they think the upload failed.
-  const showOverlay = hasImage ? s.settings.overlay === true : s.settings.overlay !== false;
+  const showOverlay = hasImage ? cur.overlay === true : cur.overlay !== false;
   return (
-    <section className="sf-hero">
+    <section className="sf-hero" data-sf-transition={show.transition} {...show.pauseHandlers}>
       {hasImage
-        ? <img src={s.settings.image} alt="Hero" className="sf-hero-img" />
-        : <div className="sf-hero-img" style={{ background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent, #8a4310))" }} />}
+        ? <img key={animated ? show.index : undefined} {...enter} src={cur.image} alt="Hero" className="sf-hero-img" />
+        : <div key={animated ? show.index : undefined} {...enter} className="sf-hero-img" style={{ background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent, #8a4310))" }} />}
       {showOverlay && <div className="sf-hero-ov" />}
-      <div className="sf-hero-c">
+      <div className="sf-hero-c" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-hero-tag">{store.name}</span>
-        <h1 className="sf-hero-h sf-d">{s.settings.title || `Welcome to ${store.name}`}</h1>
-        <p className="sf-hero-p">{s.settings.subtitle || store.tagline || "Discover our premium collection."}</p>
-        <button className="sf-hero-btn">{s.settings.button_text || "Shop Now"} →</button>
+        <h1 className="sf-hero-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
+        <p className="sf-hero-p">{cur.subtitle || store.tagline || "Discover our premium collection."}</p>
+        <a className="sf-hero-btn" href={cur.button_url || "/shop"}>{cur.button_text || "Shop Now"} →</a>
       </div>
+      <HeroSlideshowControls show={show} />
     </section>
   );
 }
@@ -628,6 +662,7 @@ import {
   Menu01Icon,
   Search01Icon,
   Cancel01Icon,
+  UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 
 function Newsletter({ s }: any) {
@@ -658,6 +693,12 @@ function Newsletter({ s }: any) {
 export function Footer({ settings, store }: FooterProps) {
   const siteSettings = useSiteSettings();
   const wa = whatsappUrl(store.whatsapp);
+  const quickLinks = linkList(settings.links, [
+    { label: "Home", url: "#" },
+    { label: "Shop", url: "#" },
+    { label: "About", url: "#" },
+  ]);
+  const hasAccountLink = quickLinks.some(l => l.url === "/account");
 
   return (
     <footer className="sf-footer">
@@ -671,9 +712,10 @@ export function Footer({ settings, store }: FooterProps) {
         <div style={{ display: "flex", gap: 40 }}>
           <div>
             <p style={{ fontWeight: 700, marginBottom: 12, fontSize: 13 }}>Quick Links</p>
-            {linkList(settings.links, [{ label: "Home", url: "#" }, { label: "Shop", url: "#" }, { label: "About", url: "#" }]).map((l, i) => (
+            {quickLinks.map((l, i) => (
               <a key={i} href={l.url}>{l.label}</a>
             ))}
+            {!hasAccountLink && <a href="/account">Account</a>}
           </div>
           <div>
             <p style={{ fontWeight: 700, marginBottom: 12, fontSize: 13 }}>Contact</p>

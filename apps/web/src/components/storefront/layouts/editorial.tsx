@@ -15,6 +15,7 @@ import type { StorefrontProduct } from "../../../types/storefront";
 import type { LayoutModule } from "../registry";
 import {
   EmptyCatalog,
+  HeroSlideshowControls,
   PinSaveButton,
   ProductMedia,
   SectionProps,
@@ -25,6 +26,7 @@ import {
   str,
   useCardAction,
   useFacet,
+  useHeroSlides,
   useQuickViewTrigger,
 } from "../shared";
 
@@ -140,21 +142,25 @@ function SectionHead({ eyebrow, title }: { eyebrow: string; title: string }) {
 }
 
 function EditorialHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
-  const image = str(s.settings.image);
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
 
   return (
-    <section className="sf-ed-hero">
-      {image
-        ? <img src={image} alt="" className="sf-ed-hero-img" />
-        : <div className="sf-ed-hero-img" style={{ background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent))" }} />}
-      {bool(s.settings.overlay, true) && <div className="sf-ed-scrim" />}
-      <div className="sf-ed-cap">
+    <section className="sf-ed-hero" data-sf-transition={show.transition} {...show.pauseHandlers}>
+      {cur.image
+        ? <img key={animated ? show.index : undefined} {...enter} src={cur.image} alt="" className="sf-ed-hero-img" />
+        : <div key={animated ? show.index : undefined} {...enter} className="sf-ed-hero-img" style={{ background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent))" }} />}
+      {cur.overlay !== false && <div className="sf-ed-scrim" />}
+      <div className="sf-ed-cap" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-ed-eyebrow">{store.name}</span>
-        <h1 className="sf-ed-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
-        <p className="sf-ed-sub">{str(s.settings.subtitle, store.tagline || "Discover our premium collection.")}</p>
-        <Link href="/shop" className="sf-ed-cta">{str(s.settings.button_text, "Shop the collection")}</Link>
+        <h1 className="sf-ed-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
+        <p className="sf-ed-sub">{cur.subtitle || store.tagline || "Discover our premium collection."}</p>
+        <Link href={cur.button_url || "/shop"} className="sf-ed-cta">{cur.button_text || "Shop the collection"}</Link>
       </div>
+      <HeroSlideshowControls show={show} />
     </section>
   );
 }

@@ -25,6 +25,8 @@ import {
   HairDryerIcon,
   DropletIcon,
   HandbagIcon,
+  Home01Icon,
+  PaintBrush01Icon,
 } from "@hugeicons/core-free-icons";
 
 /**
@@ -44,6 +46,9 @@ const BUSINESS_TYPES = [
   { value: "skincare", icon: DropletIcon, label: "Skincare" },
   { value: "accessories", icon: HandbagIcon, label: "Accessories" },
   { value: "beauty", icon: PerfumeIcon, label: "Beauty" },
+  { value: "perfume", icon: PerfumeIcon, label: "Perfume & Fragrance" },
+  { value: "home", icon: Home01Icon, label: "Home & Living" },
+  { value: "crafts", icon: PaintBrush01Icon, label: "Handmade & Crafts" },
   { value: "food", icon: Restaurant02Icon, label: "Food & Drink" },
   { value: "electronics", icon: SmartPhone01Icon, label: "Electronics" },
   { value: "digital", icon: ComputerIcon, label: "Digital" },

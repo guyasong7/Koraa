@@ -21,8 +21,12 @@ import type { FooterProps, NavbarProps, SectionProps } from "./shared";
 
 import accessories from "./layouts/accessories";
 import boutique from "./layouts/boutique";
+import crafts from "./layouts/crafts";
+import digital from "./layouts/digital";
 import editorial from "./layouts/editorial";
+import home from "./layouts/home";
 import menu from "./layouts/menu";
+import perfume from "./layouts/perfume";
 import service from "./layouts/service";
 import showcase from "./layouts/showcase";
 import skincare from "./layouts/skincare";
@@ -60,6 +64,10 @@ export const LAYOUTS: Record<StorefrontLayout, LayoutModule> = {
   techgrid,
   showcase,
   service,
+  home,
+  crafts,
+  digital,
+  perfume,
 };
 
 /**

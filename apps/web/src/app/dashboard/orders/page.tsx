@@ -16,6 +16,7 @@
 
 import PageTitle from "@/components/PageTitle";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
 
@@ -70,7 +71,9 @@ export default function OrdersPage() {
 }
 
 function OrdersView() {
-  const storeParam = useSearchParams().get("store");
+  const searchParams = useSearchParams();
+  const storeParam = searchParams.get("store");
+  const customerParam = searchParams.get("customer");
 
   const [stores, setStores] = useState<Array<{ id: string; name: string }>>([]);
   const [orders, setOrders] = useState<MerchantOrder[]>([]);
@@ -94,15 +97,16 @@ function OrdersView() {
   // result set is usually empty, which reads as "no orders".
   useEffect(() => {
     setPage(1);
-  }, [storeId, statusFilter, query]);
+  }, [storeId, statusFilter, query, customerParam]);
 
   const params = useCallback((): OrderListParams => {
     const p: OrderListParams = {};
     if (storeId) p.store = storeId;
+    if (customerParam) p.customer = customerParam;
     if (statusFilter) p.payment_status = statusFilter;
     if (query) p.search = query;
     return p;
-  }, [storeId, statusFilter, query]);
+  }, [storeId, statusFilter, query, customerParam]);
 
   useEffect(() => {
     storeApi
@@ -159,7 +163,10 @@ function OrdersView() {
 
   const pageSize = 20;
   const pages = Math.max(1, Math.ceil(count / pageSize));
-  const isFiltered = Boolean(storeId || statusFilter || query);
+  const isFiltered = Boolean(storeId || customerParam || statusFilter || query);
+  const clearCustomerHref = storeParam
+    ? `/dashboard/orders?store=${encodeURIComponent(storeParam)}`
+    : "/dashboard/orders";
 
   return (
     <>
@@ -201,6 +208,28 @@ function OrdersView() {
         </div>
 
         <div className="table-container">
+          {customerParam && (
+            <div
+              style={{
+                padding: "10px 20px",
+                borderBottom: "1px solid var(--border)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 10,
+                background: "color-mix(in srgb, var(--brand-500) 7%, transparent)",
+                fontSize: 13,
+              }}
+            >
+              <span>Showing orders from one customer.</span>
+              <Link
+                href={clearCustomerHref}
+                style={{ color: "var(--brand-text)", fontWeight: 600 }}
+              >
+                Show all customers
+              </Link>
+            </div>
+          )}
           <div
             style={{
               padding: "16px 20px",

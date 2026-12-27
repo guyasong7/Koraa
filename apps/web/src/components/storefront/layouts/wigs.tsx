@@ -15,6 +15,7 @@ import type { StorefrontProduct } from "../../../types/storefront";
 import type { LayoutModule } from "../registry";
 import {
   EmptyCatalog,
+  HeroSlideshowControls,
   PinSaveButton,
   ProductMedia,
   SectionProps,
@@ -26,6 +27,7 @@ import {
   str,
   useCardAction,
   useFacet,
+  useHeroSlides,
   useQuickViewTrigger,
 } from "../shared";
 import { mailtoUrl, whatsappUrl } from "../contact";
@@ -250,20 +252,24 @@ function WigsFeaturedCard({
 }
 
 function WigsHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
-  const image = str(s.settings.image);
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
+  const image = cur.image;
   const wa = whatsappUrl(store.whatsapp, `Hello ${store.name}, I'd like help choosing a unit.`);
 
   return (
-    <section className="sf-wg-hero">
-      <div className="sf-wg-hero-copy">
+    <section className="sf-wg-hero" data-sf-transition={show.transition} {...show.pauseHandlers}>
+      <div className="sf-wg-hero-copy" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-wg-eyebrow">{store.name} · Hair atelier</span>
-        <h1 className="sf-wg-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
+        <h1 className="sf-wg-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
         <p className="sf-wg-sub">
-          {str(s.settings.subtitle, store.tagline || "Human-hair wigs and bundles, styled and fitted with care.")}
+          {cur.subtitle || store.tagline || "Human-hair wigs and bundles, styled and fitted with care."}
         </p>
         <div className="sf-wg-actions">
-          <Link href="/shop" className="sf-wg-cta">{str(s.settings.button_text, "Shop the collection")}</Link>
+          <Link href={cur.button_url || "/shop"} className="sf-wg-cta">{cur.button_text || "Shop the collection"}</Link>
           {wa && (
             <a href={wa} target="_blank" rel="noopener noreferrer" className="sf-wg-ghost">
               Book a fitting
@@ -278,10 +284,11 @@ function WigsHero({ s, store }: SectionProps) {
       </div>
       <div className="sf-wg-hero-media">
         {image
-          ? <img src={image} alt="" />
-          : <div className="sf-wg-hero-ph" />}
-        {image && bool(s.settings.overlay, true) && <span className="sf-wg-hero-soft" />}
+          ? <img key={animated ? show.index : undefined} {...enter} src={image} alt="" />
+          : <div key={animated ? show.index : undefined} {...enter} className="sf-wg-hero-ph" />}
+        {image && cur.overlay !== false && <span className="sf-wg-hero-soft" />}
         <span className="sf-wg-hero-frame" aria-hidden="true" />
+        <HeroSlideshowControls show={show} />
       </div>
     </section>
   );

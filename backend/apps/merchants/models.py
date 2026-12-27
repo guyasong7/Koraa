@@ -42,6 +42,9 @@ class Merchant(models.Model):
         FOOD = "food", _("Food & Beverages")
         ELECTRONICS = "electronics", _("Electronics")
         DIGITAL = "digital", _("Digital Products")
+        HOME = "home", _("Home & Living")
+        CRAFTS = "crafts", _("Handmade & Crafts")
+        PERFUME = "perfume", _("Perfume & Fragrance")
         SERVICES = "services", _("Services")
         OTHER = "other", _("Other")
 

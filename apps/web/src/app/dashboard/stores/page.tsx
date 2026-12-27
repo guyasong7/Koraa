@@ -29,7 +29,6 @@ import {
   Restaurant02Icon,
   ComputerIcon,
   Flower01Icon,
-  HammerIcon,
   Mortarboard02Icon,
   UserMultipleIcon,
   Delete02Icon,
@@ -37,6 +36,9 @@ import {
   HairDryerIcon,
   DropletIcon,
   HandbagIcon,
+  Home01Icon,
+  PaintBrush01Icon,
+  PerfumeIcon,
 } from "@hugeicons/core-free-icons";
 
 type BizCategory = {
@@ -53,9 +55,12 @@ const BIZ_CATEGORIES: BizCategory[] = [
   { id: "accessories", label: "Accessories",       color: "#6d2f4f", bg: "rgba(109,47,79,0.10)",   icon: HandbagIcon,           taglinePlaceholder: "The finishing touch", namePlaceholder: "e.g. Maison Accessoires", businessType: "accessories" },
   { id: "food",     label: "Food & Drinks",         color: "#f97316", bg: "rgba(249,115,22,0.08)",  icon: Restaurant02Icon,  taglinePlaceholder: "Fresh flavours, delivered fast", namePlaceholder: "e.g. Mama Chop Kitchen", businessType: "food" },
   { id: "tech",     label: "Tech & Electronics",    color: "#3b82f6", bg: "rgba(59,130,246,0.08)",  icon: ComputerIcon,           taglinePlaceholder: "The best tech at your fingertips", namePlaceholder: "e.g. NaijaTech Store", businessType: "electronics" },
+  { id: "perfume",  label: "Perfume & Fragrance",  color: "#a40001", bg: "rgba(164,0,1,0.08)",    icon: PerfumeIcon,           taglinePlaceholder: "Fine fragrance, composed to be remembered", namePlaceholder: "e.g. Maison Parfum", businessType: "perfume" },
   { id: "beauty",   label: "Beauty & Wellness",     color: "#a855f7", bg: "rgba(168,85,247,0.08)",  icon: Flower01Icon,           taglinePlaceholder: "Glow up with us", namePlaceholder: "e.g. Glowskin Cosmetics", businessType: "beauty" },
-  { id: "crafts",   label: "Handmade & Crafts",     color: "#22c55e", bg: "rgba(34,197,94,0.08)",   icon: HammerIcon,           taglinePlaceholder: "Handcrafted with love", namePlaceholder: "e.g. Kente Craft Co.", businessType: "other" },
-  { id: "education",label: "Education & Courses",   color: "#f59e0b", bg: "rgba(245,158,11,0.08)",  icon: Mortarboard02Icon,    taglinePlaceholder: "Learn, grow, succeed", namePlaceholder: "e.g. AfriLearn Hub", businessType: "digital" },
+  { id: "home",     label: "Home & Living",         color: "#15803d", bg: "rgba(21,128,61,0.08)",   icon: Home01Icon,             taglinePlaceholder: "Considered pieces for everyday living", namePlaceholder: "e.g. Atelier Home", businessType: "home" },
+  { id: "crafts",   label: "Handmade & Crafts",     color: "#b45309", bg: "rgba(180,83,9,0.08)",    icon: PaintBrush01Icon,       taglinePlaceholder: "Handcrafted with love", namePlaceholder: "e.g. Kente Craft Co.", businessType: "crafts" },
+  { id: "digital",  label: "Digital Products",      color: "#4f46e5", bg: "rgba(79,70,229,0.08)",   icon: ComputerIcon,           taglinePlaceholder: "Download instantly, own forever", namePlaceholder: "e.g. Koraa Digital Studio", businessType: "digital" },
+  { id: "education",label: "Education & Courses",   color: "#f59e0b", bg: "rgba(245,158,11,0.08)",  icon: Mortarboard02Icon,      taglinePlaceholder: "Learn, grow, succeed", namePlaceholder: "e.g. AfriLearn Hub", businessType: "digital" },
   { id: "other",    label: "Other / General",       color: "#64748b", bg: "rgba(100,116,139,0.08)", icon: Store01Icon,            taglinePlaceholder: "Your one-stop shop", namePlaceholder: "e.g. My Online Store", businessType: "other" },
 ];
 

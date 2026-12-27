@@ -20,6 +20,7 @@ import type { StorefrontProduct } from "../../../types/storefront";
 import type { LayoutModule } from "../registry";
 import {
   EmptyCatalog,
+  HeroSlideshowControls,
   SectionProps,
   applyFacet,
   bool,
@@ -29,6 +30,7 @@ import {
   str,
   useCardAction,
   useFacet,
+  useHeroSlides,
   useQuickViewTrigger,
 } from "../shared";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -42,6 +44,10 @@ import {
 const styles = `
 /* Hero — centred, gradient, no photograph */
 .sf-l-showcase .sf-sc-hero { position: relative; padding: 104px 40px 96px; text-align: center; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--sf-primary) 12%, var(--sf-bg)) 0%, var(--sf-bg) 55%, color-mix(in srgb, var(--sf-accent) 10%, var(--sf-bg)) 100%); }
+.sf-l-showcase .sf-sc-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sf-l-showcase .sf-sc-hero-scrim { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
+.sf-l-showcase .sf-sc-hero--media .sf-sc-h, .sf-l-showcase .sf-sc-hero--media .sf-sc-sub, .sf-l-showcase .sf-sc-hero--media .sf-sc-trust { color: #fff; }
+.sf-l-showcase .sf-sc-hero--media .sf-sc-eyebrow { background: rgba(255,255,255,.16); color: #fff; }
 .sf-l-showcase .sf-sc-hero-c { position: relative; z-index: 1; max-width: 740px; margin: 0 auto; }
 .sf-l-showcase .sf-sc-eyebrow { display: inline-flex; align-items: center; gap: 7px; padding: 6px 15px; border-radius: 9999px; background: color-mix(in srgb, var(--sf-primary) 12%, transparent); color: var(--sf-primary); font-size: 12px; font-weight: 700; letter-spacing: .04em; margin-bottom: 22px; }
 .sf-l-showcase .sf-sc-h { font-size: clamp(34px, 4.6vw, 60px); font-weight: 800; line-height: 1.06; letter-spacing: -.03em; margin-bottom: 18px; }
@@ -118,21 +124,32 @@ function ShowcaseCard({ p, store, index }: { p: StorefrontProduct; store: Sectio
 }
 
 function ShowcaseHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
 
   return (
-    <section className="sf-sc-hero">
-      <div className="sf-sc-hero-c">
+    <section className={`sf-sc-hero${cur.image ? " sf-sc-hero--media" : ""}`} data-sf-transition={show.transition} {...show.pauseHandlers}>
+      {cur.image && (
+        <>
+          <img key={animated ? show.index : undefined} {...enter} className="sf-sc-hero-img" src={cur.image} alt="" />
+          {cur.overlay !== false && <div className="sf-sc-hero-scrim" />}
+        </>
+      )}
+      <div className="sf-sc-hero-c" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-sc-eyebrow"><HugeiconsIcon icon={SparklesIcon} size={13} /> {store.name}</span>
-        <h1 className="sf-sc-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
-        <p className="sf-sc-sub">{str(s.settings.subtitle, store.tagline || "Digital products, delivered the moment you buy.")}</p>
-        <Link href="/shop" className="sf-sc-cta">{str(s.settings.button_text, "Browse products")}</Link>
+        <h1 className="sf-sc-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
+        <p className="sf-sc-sub">{cur.subtitle || store.tagline || "Digital products, delivered the moment you buy."}</p>
+        <Link href={cur.button_url || "/shop"} className="sf-sc-cta">{cur.button_text || "Browse products"}</Link>
         <div className="sf-sc-trust">
           <span><HugeiconsIcon icon={FlashIcon} size={14} /> Instant delivery</span>
           <span><HugeiconsIcon icon={Download04Icon} size={14} /> Private download links</span>
           <span><HugeiconsIcon icon={SparklesIcon} size={14} /> Free updates</span>
         </div>
       </div>
+      <HeroSlideshowControls show={show} />
     </section>
   );
 }

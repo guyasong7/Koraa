@@ -22,6 +22,7 @@ from .serializers import (
     OrderSerializer,
     OrderStatusSerializer,
 )
+from apps.customers import services as customer_services
 from apps.stores.access import accessible_stores
 from apps.stores.models import Store
 from apps.stores.discounts import DiscountCode
@@ -254,6 +255,12 @@ class StorefrontOrderCreateView(generics.CreateAPIView):
                     )
                     for li in priced_items
                 ])
+
+                # The Order post_save signal already created/updated the guest
+                # Customer row. If a shopper is signed in and used the same
+                # email, attach that account to the row as well.
+                if request.user.is_authenticated:
+                    customer_services.link_order_to_shopper(order, request.user)
         except CheckoutError as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -586,6 +593,7 @@ class MerchantOrderQuerysetMixin:
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = {
         "store": ["exact"],
+        "customer": ["exact"],
         "payment_status": ["exact"],
         "created_at": ["gte", "lte", "date"],
     }

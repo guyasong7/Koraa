@@ -358,6 +358,18 @@ class SectionImageUploadView(APIView):
         if not uploaded:
             return Response({"error": "No image provided."}, status=400)
 
+        # Validate slide_index before storing the file so a bad index does not
+        # leave an orphaned upload behind.
+        slide_index = None
+        raw_slide_index = request.data.get("slide_index")
+        if raw_slide_index not in (None, ""):
+            try:
+                slide_index = int(raw_slide_index)
+            except (TypeError, ValueError):
+                return Response({"error": "Invalid slide_index."}, status=400)
+            if slide_index < 0:
+                return Response({"error": "Invalid slide_index."}, status=400)
+
         # Save to media/storefront/sections/<uuid>.<ext>
         ext = uploaded.name.split(".")[-1].lower()
         filename = f"storefront/sections/{uuid_module.uuid4()}.{ext}"
@@ -390,9 +402,27 @@ class SectionImageUploadView(APIView):
                     api_root = f"{scheme}://{host}"
             url = f"{api_root}{media_url}{path}"
 
-        # Persist to section.settings
-        section.settings = {**section.settings, "image": url}
-        section.save(update_fields=["settings"])
+        # Persist to section.settings. Hero slides pass `slide_index` so the
+        # upload lands on that slide instead of overwriting the top-level
+        # fallback image. If the slide is not yet saved in the database (the
+        # merchant just added it in the editor), leave persistence to the
+        # editor's normal Save and still return the URL.
+        if slide_index is not None:
+            slides = (section.settings or {}).get("slides")
+            if (
+                isinstance(slides, list)
+                and slide_index < len(slides)
+                and isinstance(slides[slide_index], dict)
+            ):
+                updated = [
+                    dict(item) if isinstance(item, dict) else {} for item in slides
+                ]
+                updated[slide_index]["image"] = url
+                section.settings = {**(section.settings or {}), "slides": updated}
+                section.save(update_fields=["settings"])
+        else:
+            section.settings = {**(section.settings or {}), "image": url}
+            section.save(update_fields=["settings"])
 
         return Response({"url": url, "section_id": str(section.id)})
 

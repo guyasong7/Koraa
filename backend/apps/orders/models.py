@@ -52,6 +52,16 @@ class Order(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="orders")
+    #: The shop-scoped buyer record. Set by the customers app's order signal
+    #: from customer_email; kept nullable so historical/imported rows and
+    #: admin-created orders without an email do not violate the link.
+    customer = models.ForeignKey(
+        "customers.Customer",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="orders",
+    )
 
     # Customer Details
     customer_name = models.CharField(max_length=255)

@@ -27,4 +27,8 @@ export const LAYOUT_CHOICES: LayoutChoice[] = [
   { key: "techgrid",    label: "Technical",   description: "Dense spec cards with filter rail." },
   { key: "showcase",    label: "Showcase",    description: "Typographic tiles for products with no photos." },
   { key: "service",     label: "Service",     description: "Centred hero and a list of offerings." },
+  { key: "home",        label: "Home & Living", description: "Calm split hero, room tiles and a considered product grid." },
+  { key: "crafts",      label: "Handmade & Crafts", description: "Artisan split hero, stitched craft tiles and a maker story." },
+  { key: "digital",     label: "Digital",     description: "Instant-download library with file counts and a dense list." },
+  { key: "perfume",     label: "Perfume",     description: "White and red maison with product rails and fragrance tiles." },
 ];

@@ -69,6 +69,10 @@ class StorefrontConfig(models.Model):
         WIGS = "wigs", _("Wigs — salon lookbook, texture-led catalogue")
         SKINCARE = "skincare", _("Skincare — routine-led, clinical calm")
         ACCESSORIES = "accessories", _("Accessories — editorial collection tiles")
+        HOME = "home", _("Home & Living — room edits and considered interiors")
+        CRAFTS = "crafts", _("Handmade & Crafts — maker stories and artisan edits")
+        DIGITAL = "digital", _("Digital — instant-delivery product library")
+        PERFUME = "perfume", _("Perfume — luxury fragrance, campaign-led")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.OneToOneField(

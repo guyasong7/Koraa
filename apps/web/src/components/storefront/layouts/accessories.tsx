@@ -14,6 +14,7 @@ import type { StorefrontProduct } from "../../../types/storefront";
 import type { LayoutModule } from "../registry";
 import {
   EmptyCatalog,
+  HeroSlideshowControls,
   PinSaveButton,
   ProductMedia,
   SectionProps,
@@ -25,6 +26,7 @@ import {
   str,
   useCardAction,
   useFacet,
+  useHeroSlides,
   useQuickViewTrigger,
 } from "../shared";
 import { mailtoUrl, whatsappUrl } from "../contact";
@@ -196,29 +198,33 @@ function sortProducts(products: StorefrontProduct[], sort: Sort): StorefrontProd
 }
 
 function AccessoriesHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
-  const image = str(s.settings.image);
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
+  const image = cur.image;
   const wa = whatsappUrl(store.whatsapp, `Hello ${store.name}, I'm looking for an accessory.`);
 
   return (
-    <section className="sf-ac-hero">
+    <section className="sf-ac-hero" data-sf-transition={show.transition} {...show.pauseHandlers}>
       {image
-        ? <img src={image} alt="" className="sf-ac-hero-img" />
-        : <div className="sf-ac-hero-img" style={{ background: "linear-gradient(140deg, var(--sf-primary), var(--sf-accent))" }} />}
-      {image && bool(s.settings.overlay, true) && <div className="sf-ac-hero-scrim" />}
+        ? <img key={animated ? show.index : undefined} {...enter} src={image} alt="" className="sf-ac-hero-img" />
+        : <div key={animated ? show.index : undefined} {...enter} className="sf-ac-hero-img" style={{ background: "linear-gradient(140deg, var(--sf-primary), var(--sf-accent))" }} />}
+      {image && cur.overlay !== false && <div className="sf-ac-hero-scrim" />}
       <div className="sf-ac-hero-meta" aria-hidden="true">
         <span>{store.name}</span>
         <span>Edition · Accessories</span>
       </div>
-      <div className="sf-ac-hero-panel">
+      <div className="sf-ac-hero-panel" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-ac-eyebrow">{store.name} · The collection</span>
-        <h1 className="sf-ac-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
+        <h1 className="sf-ac-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
         <p className="sf-ac-sub">
-          {str(s.settings.subtitle, store.tagline || "Jewellery, bags, watches and eyewear chosen to complete the look.")}
+          {cur.subtitle || store.tagline || "Jewellery, bags, watches and eyewear chosen to complete the look."}
         </p>
         <div className="sf-ac-hero-actions">
-          <Link href="/shop" className="sf-ac-hero-btn">
-            {str(s.settings.button_text, "Shop accessories")}
+          <Link href={cur.button_url || "/shop"} className="sf-ac-hero-btn">
+            {cur.button_text || "Shop accessories"}
             <HugeiconsIcon icon={ArrowRight01Icon} size={15} />
           </Link>
           {wa && (
@@ -228,6 +234,7 @@ function AccessoriesHero({ s, store }: SectionProps) {
           )}
         </div>
       </div>
+      <HeroSlideshowControls show={show} />
     </section>
   );
 }

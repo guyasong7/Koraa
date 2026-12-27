@@ -79,6 +79,17 @@ PALETTES: dict[str, dict] = {
             "text_color": "#1c120c",
         },
     },
+    "crimson": {
+        "name": "Crimson",
+        "mood": "White-glove luxury, campaign red",
+        "colors": {
+            "primary_color": "#a40001",
+            "secondary_color": "#fdf2f2",
+            "accent_color": "#7f0001",
+            "background_color": "#ffffff",
+            "text_color": "#1a0a0a",
+        },
+    },
     "sage": {
         "name": "Sage",
         "mood": "Clean and clinical calm",
@@ -306,6 +317,21 @@ CATEGORIES: dict[str, dict] = {
         "name": "Digital Products",
         "blurb": "Files, courses, templates, subscriptions",
         "recommends": {"palette": "ocean", "pairing": "outfit_inter", "kit": "soft"},
+    },
+    "home": {
+        "name": "Home & Living",
+        "blurb": "Furniture, decor, textiles, kitchenware",
+        "recommends": {"palette": "deep_forest", "pairing": "outfit_nunito", "kit": "soft"},
+    },
+    "crafts": {
+        "name": "Handmade & Crafts",
+        "blurb": "Artisan goods, art, jewellery, made-to-order",
+        "recommends": {"palette": "saffron", "pairing": "poppins_inter", "kit": "soft"},
+    },
+    "perfume": {
+        "name": "Perfume & Fragrance",
+        "blurb": "Perfume, colognes, home fragrance",
+        "recommends": {"palette": "crimson", "pairing": "raleway_lato", "kit": "editorial"},
     },
     "services": {
         "name": "Services",

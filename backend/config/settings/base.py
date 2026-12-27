@@ -63,7 +63,7 @@ LOCAL_APPS = [
     "apps.notifications",
     # Phase 2 — added as each app is built:
     # "apps.inventory",
-    # "apps.customers",
+    "apps.customers",
     "apps.orders",
     "apps.analytics",
     "apps.stats",  # Launch dashboard: real-time user & storefront stats

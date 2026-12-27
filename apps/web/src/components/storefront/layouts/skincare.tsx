@@ -15,6 +15,7 @@ import type { StorefrontProduct } from "../../../types/storefront";
 import type { LayoutModule } from "../registry";
 import {
   EmptyCatalog,
+  HeroSlideshowControls,
   PinSaveButton,
   ProductMedia,
   SectionProps,
@@ -26,6 +27,7 @@ import {
   str,
   useCardAction,
   useFacet,
+  useHeroSlides,
   useQuickViewTrigger,
 } from "../shared";
 import { mailtoUrl, whatsappUrl } from "../contact";
@@ -40,7 +42,7 @@ const styles = `
 .sf-l-skincare .sf-sk-eyebrow { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; color: var(--sf-primary); margin-bottom: 16px; }
 
 /* Centred hero with campaign frame and ritual strip */
-.sf-l-skincare .sf-sk-hero { padding: 76px 24px 0; background: linear-gradient(180deg, color-mix(in srgb, var(--sf-secondary) 72%, var(--sf-bg)) 0%, var(--sf-bg) 86%); }
+.sf-l-skincare .sf-sk-hero { position: relative; padding: 76px 24px 0; background: linear-gradient(180deg, color-mix(in srgb, var(--sf-secondary) 72%, var(--sf-bg)) 0%, var(--sf-bg) 86%); }
 .sf-l-skincare .sf-sk-hero-top { max-width: 760px; margin: 0 auto; text-align: center; }
 .sf-l-skincare .sf-sk-h { font-size: clamp(36px, 4.8vw, 64px); line-height: 1.04; font-weight: 800; letter-spacing: -.03em; margin-bottom: 20px; }
 .sf-l-skincare .sf-sk-sub { font-size: 17px; line-height: 1.75; opacity: .7; max-width: 54ch; margin: 0 auto 30px; }
@@ -212,21 +214,25 @@ const STEPS = [
 ];
 
 function SkincareHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
-  const image = str(s.settings.image);
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
+  const image = cur.image;
   const wa = whatsappUrl(store.whatsapp, `Hello ${store.name}, I'd like help building a skincare routine.`);
 
   return (
-    <section className="sf-sk-hero">
-      <div className="sf-sk-hero-top">
+    <section className="sf-sk-hero" data-sf-transition={show.transition} {...show.pauseHandlers}>
+      <div className="sf-sk-hero-top" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-sk-eyebrow">{store.name} · Daily care</span>
-        <h1 className="sf-sk-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
+        <h1 className="sf-sk-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
         <p className="sf-sk-sub">
-          {str(s.settings.subtitle, store.tagline || "Gentle, effective skincare built around your skin barrier.")}
+          {cur.subtitle || store.tagline || "Gentle, effective skincare built around your skin barrier."}
         </p>
         <div className="sf-sk-actions">
-          <Link href="/shop" className="sf-sk-cta">
-            {str(s.settings.button_text, "Build your routine")}
+          <Link href={cur.button_url || "/shop"} className="sf-sk-cta">
+            {cur.button_text || "Build your routine"}
             <HugeiconsIcon icon={ArrowRight01Icon} size={15} />
           </Link>
           {wa && (
@@ -239,12 +245,13 @@ function SkincareHero({ s, store }: SectionProps) {
 
       <div className="sf-sk-hero-media">
         {image
-          ? <img src={image} alt="" />
-          : <div style={{ position: "absolute", inset: 0, background: "linear-gradient(140deg, var(--sf-primary), var(--sf-accent))" }} />}
+          ? <img key={animated ? show.index : undefined} {...enter} src={image} alt="" />
+          : <div key={animated ? show.index : undefined} {...enter} style={{ position: "absolute", inset: 0, background: "linear-gradient(140deg, var(--sf-primary), var(--sf-accent))" }} />}
         <span className="sf-sk-hero-badge">
           <span className="sf-sk-hero-dot" aria-hidden="true" />
           Barrier-first formulas
         </span>
+        <HeroSlideshowControls show={show} />
       </div>
 
       <div className="sf-sk-ritual">

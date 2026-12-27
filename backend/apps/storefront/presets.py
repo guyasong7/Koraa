@@ -294,6 +294,201 @@ def get_base_sections(business_type: str) -> list:
             },
         ]
 
+    elif business_type == "home":
+        # Home & Living is browsed by room and mood, not by size or brand.
+        # The copy leads with calm, tactile living and lets the categories
+        # do the wayfinding.
+        return [
+            {
+                "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
+                "order": 1, "enabled": True,
+                "settings": {
+                    "text": "Thoughtful pieces for every room · Free delivery over 50,000 XAF",
+                    "bg_color": "#3f5148", "text_color": "#ffffff",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.HERO,
+                "order": 2, "enabled": True,
+                "settings": {
+                    "title": "A home that feels like yours",
+                    "subtitle": "Furniture, textiles and small objects chosen for calm, character and everyday living.",
+                    "button_text": "Shop home & living",
+                    "image": "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&q=80&w=2000",
+                    "overlay": True,
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.CATEGORIES,
+                "order": 3, "enabled": True,
+                "settings": {"title": "Shop by room", "show_all": True},
+            },
+            {
+                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
+                "order": 4, "enabled": True,
+                "settings": {"title": "Pieces we love"},
+            },
+            {
+                "type": StorefrontSection.SectionType.CATALOG,
+                "order": 5, "enabled": True,
+                "settings": {"title": "All home & living", "show_sidebar": False},
+            },
+            {
+                "type": StorefrontSection.SectionType.PROMO_BANNER,
+                "order": 6, "enabled": True,
+                "settings": {
+                    "title": "Made for slow living",
+                    "subtitle": "Natural materials, quiet forms and pieces that settle into your home over time.",
+                    "button_text": "Explore the edit",
+                    "button_url": "/shop",
+                    "image": "",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.ABOUT,
+                "order": 7, "enabled": True,
+                "settings": {
+                    "title": "Considered for everyday living",
+                    "content": "We choose pieces that earn their place — honest materials, comfortable proportions and finishes that look better with use. Everything is selected to live well together, room by room.",
+                    "image": "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&q=80&w=800",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.NEWSLETTER,
+                "order": 8, "enabled": True,
+                "settings": {
+                    "title": "Notes from the house",
+                    "subtitle": "New arrivals, styling ideas and subscriber-only pieces, once a month.",
+                    "placeholder": "Enter your email",
+                    "button_text": "Subscribe",
+                },
+            },
+            footer,
+        ]
+
+    elif business_type == "crafts":
+        # Handmade goods sell on the maker and the material. Lead with the
+        # human story, then a curated edit before the full catalogue.
+        return [
+            {
+                "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
+                "order": 1, "enabled": True,
+                "settings": {
+                    "text": "Handmade in Cameroon · One-of-a-kind pieces, made with care",
+                    "bg_color": "#92400e", "text_color": "#ffffff",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.HERO,
+                "order": 2, "enabled": True,
+                "settings": {
+                    "title": "Made by hand, kept for years",
+                    "subtitle": "Artisan-crafted pieces shaped by local makers — woven, carved, painted and finished one at a time.",
+                    "button_text": "Shop handmade",
+                    "image": "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&q=80&w=2000",
+                    "overlay": True,
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.CATEGORIES,
+                "order": 3, "enabled": True,
+                "settings": {"title": "Browse by craft", "show_all": True},
+            },
+            {
+                "type": StorefrontSection.SectionType.ABOUT,
+                "order": 4, "enabled": True,
+                "settings": {
+                    "title": "Every piece has a maker",
+                    "content": "We work directly with independent artisans who shape each piece by hand. Small variations in colour, grain and finish are part of the craft — no two pieces are exactly alike.",
+                    "image": "https://images.unsplash.com/photo-1528459105426-b9548367069b?auto=format&fit=crop&q=80&w=800",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
+                "order": 5, "enabled": True,
+                "settings": {"title": "Artisan picks"},
+            },
+            {
+                "type": StorefrontSection.SectionType.CATALOG,
+                "order": 6, "enabled": True,
+                "settings": {"title": "All handmade pieces", "show_sidebar": False},
+            },
+            {
+                "type": StorefrontSection.SectionType.PROMO_BANNER,
+                "order": 7, "enabled": True,
+                "settings": {
+                    "title": "Made to order, made to last",
+                    "subtitle": "Commission a piece in your colours or size — talk to the maker directly.",
+                    "button_text": "Start a custom order",
+                    "button_url": "/shop",
+                    "image": "",
+                },
+            },
+            footer,
+        ]
+
+    elif business_type == "perfume":
+        # Fragrance is a luxury purchase: the campaign image sets the mood,
+        # family tiles help the shopper find their scent and the product
+        # rails keep the page moving like a maison storefront.
+        return [
+            {
+                "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
+                "order": 1, "enabled": True,
+                "settings": {
+                    "text": "Complimentary delivery on orders over 50,000 XAF · Discover your signature scent",
+                    "bg_color": "#a40001", "text_color": "#ffffff",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.HERO,
+                "order": 2, "enabled": True,
+                "settings": {
+                    "title": "The art of fine fragrance",
+                    "subtitle": "Rare extraits, eaux de parfum and home scents composed for lasting impressions.",
+                    "button_text": "Shop the collection",
+                    "image": "https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&q=80&w=2000",
+                    "overlay": True,
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.CATEGORIES,
+                "order": 3, "enabled": True,
+                "settings": {"title": "Shop by fragrance family", "show_all": True},
+            },
+            {
+                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
+                "order": 4, "enabled": True,
+                "settings": {"title": "Signature scents"},
+            },
+            {
+                "type": StorefrontSection.SectionType.CATALOG,
+                "order": 5, "enabled": True,
+                "settings": {"title": "The collection", "show_sidebar": False},
+            },
+            {
+                "type": StorefrontSection.SectionType.PROMO_BANNER,
+                "order": 6, "enabled": True,
+                "settings": {
+                    "title": "Find your signature",
+                    "subtitle": "Layer a floral extrait with a warm woody base, or let one note speak on its own.",
+                    "button_text": "Explore the wardrobe",
+                    "button_url": "/shop",
+                    "image": "",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.ABOUT,
+                "order": 7, "enabled": True,
+                "settings": {
+                    "title": "Composed with intention",
+                    "content": "Each fragrance is built slowly around a clear idea, with generous concentrations and ingredients chosen to unfold over hours rather than minutes. Made to be worn, remembered and returned to.",
+                    "image": "https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&q=80&w=800",
+                },
+            },
+            footer,
+        ]
+
     elif business_type == "food":
         # A takeaway is not a shop with different photographs. The menu
         # layout renders these as a sticky tab strip over a price list, so
@@ -406,8 +601,16 @@ def get_base_sections(business_type: str) -> list:
         # and About explains delivery.
         return [
             {
-                "type": StorefrontSection.SectionType.HERO,
+                "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
                 "order": 1, "enabled": True,
+                "settings": {
+                    "text": "Instant download · Free lifetime updates on every purchase",
+                    "bg_color": "#4f46e5", "text_color": "#ffffff",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.HERO,
+                "order": 2, "enabled": True,
                 "settings": {
                     "title": "Templates and courses that ship today",
                     "subtitle": "Buy once, download instantly, keep it forever. No subscriptions, no waiting.",
@@ -418,12 +621,12 @@ def get_base_sections(business_type: str) -> list:
             },
             {
                 "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
-                "order": 2, "enabled": True,
+                "order": 3, "enabled": True,
                 "settings": {"title": "Most downloaded"},
             },
             {
                 "type": StorefrontSection.SectionType.ABOUT,
-                "order": 3, "enabled": True,
+                "order": 4, "enabled": True,
                 "settings": {
                     "title": "How it works",
                     "content": "Pick what you need and pay. Your download link arrives by email straight away, and stays in your account for good. Every file comes with a plain-language guide, and updates are free.",
@@ -432,12 +635,12 @@ def get_base_sections(business_type: str) -> list:
             },
             {
                 "type": StorefrontSection.SectionType.CATALOG,
-                "order": 4, "enabled": True,
+                "order": 5, "enabled": True,
                 "settings": {"title": "The full library", "show_sidebar": False},
             },
             {
                 "type": StorefrontSection.SectionType.NEWSLETTER,
-                "order": 5, "enabled": True,
+                "order": 6, "enabled": True,
                 "settings": {
                     "title": "Hear about new releases",
                     "subtitle": "One email when something new lands. Nothing else.",
@@ -697,7 +900,52 @@ def get_base_config(business_type: str) -> dict:
             "heading_font": StorefrontConfig.Font.OUTFIT,
             "button_style": StorefrontConfig.ButtonStyle.ROUNDED,
             "product_card_style": StorefrontConfig.ProductCardStyle.STANDARD,
-            "layout": StorefrontConfig.Layout.SHOWCASE,
+            "layout": StorefrontConfig.Layout.DIGITAL,
+        }
+
+    elif business_type == "home":
+        # Quiet forest greens, soft corners and a readable pairing.
+        return {
+            "primary_color": "#15803d",
+            "secondary_color": "#f0fdf4",
+            "accent_color": "#166534",
+            "background_color": "#ffffff",
+            "text_color": "#0c1410",
+            "font": StorefrontConfig.Font.NUNITO,
+            "heading_font": StorefrontConfig.Font.OUTFIT,
+            "button_style": StorefrontConfig.ButtonStyle.ROUNDED,
+            "product_card_style": StorefrontConfig.ProductCardStyle.STANDARD,
+            "layout": StorefrontConfig.Layout.HOME,
+        }
+
+    elif business_type == "crafts":
+        # Warm saffron and cream, generous corners for artisan goods.
+        return {
+            "primary_color": "#b45309",
+            "secondary_color": "#fffbeb",
+            "accent_color": "#92400e",
+            "background_color": "#fffdf7",
+            "text_color": "#1a1408",
+            "font": StorefrontConfig.Font.INTER,
+            "heading_font": StorefrontConfig.Font.POPPINS,
+            "button_style": StorefrontConfig.ButtonStyle.ROUNDED,
+            "product_card_style": StorefrontConfig.ProductCardStyle.STANDARD,
+            "layout": StorefrontConfig.Layout.CRAFTS,
+        }
+
+    elif business_type == "perfume":
+        # White and deep red, editorial type, sharp corners — luxury fragrance.
+        return {
+            "primary_color": "#a40001",
+            "secondary_color": "#fdf2f2",
+            "accent_color": "#7f0001",
+            "background_color": "#ffffff",
+            "text_color": "#1a0a0a",
+            "font": StorefrontConfig.Font.LATO,
+            "heading_font": StorefrontConfig.Font.RALEWAY,
+            "button_style": StorefrontConfig.ButtonStyle.SQUARE,
+            "product_card_style": StorefrontConfig.ProductCardStyle.STANDARD,
+            "layout": StorefrontConfig.Layout.PERFUME,
         }
 
     elif business_type == "services":

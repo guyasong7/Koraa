@@ -21,16 +21,18 @@ import type { StorefrontProduct } from "../../../types/storefront";
 import type { LayoutModule } from "../registry";
 import {
   EmptyCatalog,
+  HeroSlideshowControls,
   ProductCard,
   SectionProps,
   applyFacet,
   deriveFacets,
   str,
   useFacet,
+  useHeroSlides,
 } from "../shared";
 
 const styles = `
-.sf-l-boutique .sf-bq-hero { display: grid; grid-template-columns: 1fr 1fr; min-height: 540px; }
+.sf-l-boutique .sf-bq-hero { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-height: 540px; }
 .sf-l-boutique .sf-bq-copy { background: var(--sf-secondary); display: flex; flex-direction: column; justify-content: center; padding: 72px clamp(32px, 5vw, 88px); }
 .sf-l-boutique .sf-bq-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--sf-primary); margin-bottom: 18px; }
 .sf-l-boutique .sf-bq-h { font-size: clamp(32px, 3.6vw, 50px); font-weight: 800; line-height: 1.08; letter-spacing: -.02em; margin-bottom: 18px; }
@@ -65,21 +67,25 @@ function sortProducts(products: StorefrontProduct[], sort: Sort): StorefrontProd
 }
 
 function BoutiqueHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
-  const image = str(s.settings.image);
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
 
   return (
-    <section className="sf-bq-hero">
-      <div className="sf-bq-copy">
+    <section className="sf-bq-hero" data-sf-transition={show.transition} {...show.pauseHandlers}>
+      <div className="sf-bq-copy" key={animated ? show.index : undefined} {...enter}>
         <span className="sf-bq-eyebrow">{store.name}</span>
-        <h1 className="sf-bq-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
-        <p className="sf-bq-sub">{str(s.settings.subtitle, store.tagline || "Discover our premium collection.")}</p>
-        <Link href="/shop" className="sf-bq-cta">{str(s.settings.button_text, "Shop Now")} →</Link>
+        <h1 className="sf-bq-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
+        <p className="sf-bq-sub">{cur.subtitle || store.tagline || "Discover our premium collection."}</p>
+        <Link href={cur.button_url || "/shop"} className="sf-bq-cta">{cur.button_text || "Shop Now"} →</Link>
       </div>
       <div className="sf-bq-img">
-        {image
-          ? <img src={image} alt="" />
-          : <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent))" }} />}
+        {cur.image
+          ? <img key={animated ? show.index : undefined} {...enter} src={cur.image} alt="" />
+          : <div key={animated ? show.index : undefined} {...enter} style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent))" }} />}
+        <HeroSlideshowControls show={show} />
       </div>
     </section>
   );

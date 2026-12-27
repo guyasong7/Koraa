@@ -49,6 +49,7 @@ const SECTIONS_SCHEMA: Record<string, { label: string; icon: IconSvgElement; fie
       { key: "title",       label: "Headline",          type: "text"     },
       { key: "subtitle",    label: "Subheadline",        type: "textarea" },
       { key: "button_text", label: "Button Text",        type: "text"     },
+      { key: "button_url",  label: "Button URL",         type: "url"      },
       { key: "image",       label: "Background Image",   type: "image"    },
       { key: "overlay",     label: "Dark Overlay",       type: "toggle"   },
     ],
@@ -145,6 +146,269 @@ function ImageUploadField({ value, sectionId, storeId, onUploaded }: { value: st
         <HugeiconsIcon icon={Upload04Icon} size={14} /> {uploading ? "Uploading…" : "Upload from PC"}
       </button>
       <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleFile} />
+    </div>
+  );
+}
+
+// ─── Hero slideshow editor ───────────────────────────────────────────────────
+type SlideDraft = Record<string, unknown>;
+
+function heroSlideDrafts(settings: Record<string, unknown>): SlideDraft[] {
+  if (!Array.isArray(settings.slides)) return [];
+  return settings.slides
+    .filter((x): x is SlideDraft => typeof x === "object" && x !== null)
+    .map(x => ({ ...x }));
+}
+
+function behaviorBool(settings: Record<string, unknown>, key: string, fallback: boolean): boolean {
+  return typeof settings[key] === "boolean" ? settings[key] as boolean : fallback;
+}
+
+function behaviorInterval(settings: Record<string, unknown>): number {
+  const raw = settings.interval;
+  const n = typeof raw === "number" ? raw : parseFloat(String(raw ?? ""));
+  if (!Number.isFinite(n)) return 5000;
+  return Math.min(30000, Math.max(1500, Math.round(n)));
+}
+
+function HeroSlideImageUpload({
+  value, sectionId, storeId, slideIndex, onUploaded,
+}: {
+  value: string; sectionId: string; storeId: string; slideIndex: number; onUploaded: (url: string) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const res = await storefrontApi.uploadSectionImage(storeId, sectionId, file, slideIndex);
+      onUploaded(res.data.url);
+    } catch { alert("Image upload failed."); }
+    finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  return (
+    <div>
+      {value && (
+        <img src={value} alt="" style={{ width: "100%", height: 80, objectFit: "cover", marginBottom: 6 }} />
+      )}
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        disabled={uploading}
+        style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", background: "var(--surface-900)", border: "1.5px dashed var(--border)", cursor: "pointer", fontSize: 12, color: "var(--text-secondary)", width: "100%" }}
+      >
+        <HugeiconsIcon icon={Upload04Icon} size={13} /> {uploading ? "Uploading…" : "Upload slide image"}
+      </button>
+      <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleFile} />
+    </div>
+  );
+}
+
+function HeroSlideshowEditor({
+  settings, sectionId, storeId, setSetting,
+}: {
+  settings: Record<string, unknown>;
+  sectionId: string;
+  storeId: string;
+  setSetting: (sectionId: string, key: string, value: unknown) => void;
+}) {
+  const slides = heroSlideDrafts(settings);
+  const autoplay = behaviorBool(settings, "autoplay", true);
+  const loop = behaviorBool(settings, "loop", true);
+  const pauseOnHover = behaviorBool(settings, "pause_on_hover", true);
+  const showArrows = behaviorBool(settings, "show_arrows", true);
+  const showDots = behaviorBool(settings, "show_dots", true);
+  const transition = settings.transition === "slide" ? "slide" : "fade";
+  const interval = behaviorInterval(settings);
+
+  const setSlides = (next: SlideDraft[]) => setSetting(sectionId, "slides", next);
+  const updateSlide = (index: number, patch: SlideDraft) => {
+    setSlides(slides.map((slide, i) => (i === index ? { ...slide, ...patch } : slide)));
+  };
+  const replaceSlide = (index: number, nextSlide: SlideDraft) => {
+    setSlides(slides.map((slide, i) => (i === index ? nextSlide : slide)));
+  };
+  const removeSlide = (index: number) => setSlides(slides.filter((_, i) => i !== index));
+  const moveSlide = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= slides.length) return;
+    const next = [...slides];
+    [next[index], next[target]] = [next[target], next[index]];
+    setSlides(next);
+  };
+  const addSlide = () => setSlides([
+    ...slides,
+    { title: "", subtitle: "", button_text: "", button_url: "", image: "" },
+  ]);
+
+  const labelStyle: React.CSSProperties = {
+    display: "block", fontSize: 10, fontWeight: 700, color: "var(--text-secondary)",
+    textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4,
+  };
+  const inputStyle: React.CSSProperties = { width: "100%", padding: "7px 10px", fontSize: 12 };
+  const checkRow: React.CSSProperties = { display: "flex", alignItems: "center", gap: 7, fontSize: 12, cursor: "pointer" };
+
+  const behaviorToggle = (key: string, label: string, checked: boolean) => (
+    <label style={checkRow}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={e => setSetting(sectionId, key, e.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+
+  return (
+    <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
+      <p style={{ fontSize: 11, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+        <HugeiconsIcon icon={Layout01Icon} size={13} /> Hero Slideshow
+      </p>
+      <p style={{ fontSize: 11, color: "var(--text-secondary)", lineHeight: 1.5, marginBottom: 12 }}>
+        The fields above are the fallback for every slide. Add slides below to rotate between campaigns.
+      </p>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
+        {behaviorToggle("autoplay", "Auto-advance slides", autoplay)}
+        <div>
+          <label style={labelStyle}>Slide duration (seconds)</label>
+          <input
+            type="number"
+            min={1.5}
+            max={30}
+            step={0.5}
+            className="input"
+            disabled={!autoplay}
+            value={interval / 1000}
+            onChange={e => {
+              const seconds = parseFloat(e.target.value);
+              if (!Number.isFinite(seconds)) return;
+              const ms = Math.min(30000, Math.max(1500, Math.round(seconds * 1000)));
+              setSetting(sectionId, "interval", ms);
+            }}
+            style={inputStyle}
+          />
+        </div>
+        {behaviorToggle("loop", "Loop back to first slide", loop)}
+        <div>
+          <label style={labelStyle}>Transition</label>
+          <select
+            className="input"
+            value={transition}
+            onChange={e => setSetting(sectionId, "transition", e.target.value)}
+            style={inputStyle}
+          >
+            <option value="fade">Fade</option>
+            <option value="slide">Slide</option>
+          </select>
+        </div>
+        {behaviorToggle("pause_on_hover", "Pause on hover / focus", pauseOnHover)}
+        {behaviorToggle("show_arrows", "Show previous / next arrows", showArrows)}
+        {behaviorToggle("show_dots", "Show slide dots", showDots)}
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <p style={{ fontSize: 12, fontWeight: 700 }}>Slides ({slides.length})</p>
+        <button
+          type="button"
+          onClick={addSlide}
+          className="btn btn-secondary"
+          style={{ fontSize: 11, padding: "5px 9px" }}
+        >
+          + Add slide
+        </button>
+      </div>
+
+      {slides.length === 0 && (
+        <p style={{ fontSize: 11, color: "var(--text-secondary)", lineHeight: 1.5, padding: 10, background: "var(--surface-900)", marginBottom: 8 }}>
+          Currently showing one slide built from the fields above. Add a slide to turn this hero into a slideshow.
+        </p>
+      )}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        {slides.map((slide, index) => {
+          const overlayMode = slide.overlay === true ? "on" : slide.overlay === false ? "off" : "";
+          return (
+            <div key={index} style={{ border: "1.5px solid var(--border)", padding: 10, background: "var(--surface-900)" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <strong style={{ fontSize: 12 }}>Slide {index + 1}</strong>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button type="button" onClick={() => moveSlide(index, -1)} disabled={index === 0}
+                    title="Move up" style={{ background: "none", border: "1px solid var(--border)", padding: "2px 6px", fontSize: 11, cursor: index === 0 ? "default" : "pointer", opacity: index === 0 ? .35 : 1 }}>↑</button>
+                  <button type="button" onClick={() => moveSlide(index, 1)} disabled={index === slides.length - 1}
+                    title="Move down" style={{ background: "none", border: "1px solid var(--border)", padding: "2px 6px", fontSize: 11, cursor: index === slides.length - 1 ? "default" : "pointer", opacity: index === slides.length - 1 ? .35 : 1 }}>↓</button>
+                  <button type="button" onClick={() => removeSlide(index)}
+                    title="Remove slide" style={{ background: "none", border: "1px solid var(--border)", padding: "2px 6px", fontSize: 11, cursor: "pointer", color: "#ef4444" }}>Remove</button>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div>
+                  <label style={labelStyle}>Image</label>
+                  <HeroSlideImageUpload
+                    value={typeof slide.image === "string" ? slide.image : ""}
+                    sectionId={sectionId}
+                    storeId={storeId}
+                    slideIndex={index}
+                    onUploaded={url => updateSlide(index, { image: url })}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Headline</label>
+                  <input type="text" className="input" style={inputStyle}
+                    value={typeof slide.title === "string" ? slide.title : ""}
+                    placeholder="Inherits fallback headline"
+                    onChange={e => updateSlide(index, { title: e.target.value })} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Subheadline</label>
+                  <textarea rows={2} className="input" style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+                    value={typeof slide.subtitle === "string" ? slide.subtitle : ""}
+                    placeholder="Inherits fallback subheadline"
+                    onChange={e => updateSlide(index, { subtitle: e.target.value })} />
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <div style={{ flex: 1 }}>
+                    <label style={labelStyle}>Button text</label>
+                    <input type="text" className="input" style={inputStyle}
+                      value={typeof slide.button_text === "string" ? slide.button_text : ""}
+                      placeholder="Shop Now"
+                      onChange={e => updateSlide(index, { button_text: e.target.value })} />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={labelStyle}>Button URL</label>
+                    <input type="url" className="input" style={inputStyle}
+                      value={typeof slide.button_url === "string" ? slide.button_url : ""}
+                      placeholder="/shop"
+                      onChange={e => updateSlide(index, { button_url: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <label style={labelStyle}>Dark overlay</label>
+                  <select className="input" style={inputStyle} value={overlayMode}
+                    onChange={e => {
+                      const next = { ...slide };
+                      if (e.target.value === "") delete next.overlay;
+                      else next.overlay = e.target.value === "on";
+                      replaceSlide(index, next);
+                    }}>
+                    <option value="">Use layout default</option>
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -358,6 +622,14 @@ export default function StorefrontEditor() {
                       )}
                     </div>
                   ))}
+                  {activeSection.type === "hero" && (
+                    <HeroSlideshowEditor
+                      settings={activeSection.settings}
+                      sectionId={activeSection.id}
+                      storeId={store.id}
+                      setSetting={setSectionSetting}
+                    />
+                  )}
                 </div>
                 <button onClick={handleSave} disabled={saving} className="btn btn-primary" style={{ width: "100%", marginTop: 20, padding: "10px", fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                   <HugeiconsIcon icon={FloppyDiskIcon} size={13} /> {saving ? "Saving…" : "Save Changes"}

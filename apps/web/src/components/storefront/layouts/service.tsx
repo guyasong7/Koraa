@@ -20,6 +20,7 @@ import type { StorefrontProduct } from "../../../types/storefront";
 import type { LayoutModule } from "../registry";
 import {
   EmptyCatalog,
+  HeroSlideshowControls,
   SectionProps,
   applyFacet,
   bool,
@@ -29,6 +30,7 @@ import {
   str,
   useCardAction,
   useFacet,
+  useHeroSlides,
   useQuickViewTrigger,
 } from "../shared";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -41,8 +43,12 @@ import {
 
 const styles = `
 /* Hero — centred, no photograph */
-.sf-l-service .sf-sv-hero { background: var(--sf-secondary); padding: 96px 40px 88px; text-align: center; border-bottom: 1px solid rgba(0,0,0,.06); }
-.sf-l-service .sf-sv-hero-c { max-width: 740px; margin: 0 auto; }
+.sf-l-service .sf-sv-hero { position: relative; overflow: hidden; background: var(--sf-secondary); padding: 96px 40px 88px; text-align: center; border-bottom: 1px solid rgba(0,0,0,.06); }
+.sf-l-service .sf-sv-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sf-l-service .sf-sv-hero-scrim { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
+.sf-l-service .sf-sv-hero--media .sf-sv-h, .sf-l-service .sf-sv-hero--media .sf-sv-sub, .sf-l-service .sf-sv-hero--media .sf-sv-eyebrow, .sf-l-service .sf-sv-hero--media .sf-sv-assure, .sf-l-service .sf-sv-hero--media .sf-sv-cta2 { color: #fff; }
+.sf-l-service .sf-sv-hero--media .sf-sv-cta2 { border-color: rgba(255,255,255,.5); }
+.sf-l-service .sf-sv-hero-c { position: relative; z-index: 1; max-width: 740px; margin: 0 auto; }
 .sf-l-service .sf-sv-eyebrow { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--sf-primary); margin-bottom: 20px; }
 .sf-l-service .sf-sv-h { font-size: clamp(32px, 4.4vw, 54px); font-weight: 800; line-height: 1.08; letter-spacing: -.025em; margin-bottom: 18px; }
 .sf-l-service .sf-sv-sub { font-size: 17px; line-height: 1.7; opacity: .7; margin-bottom: 32px; }
@@ -123,20 +129,30 @@ function OfferingRow({ p, store }: { p: StorefrontProduct; store: SectionProps["
 }
 
 function ServiceHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
 
   // The hero button used to be inert. Where the merchant has given it a
   // destination it is a link; where they have not, the thing a service site's
   // hero button is for is asking, so it goes to the enquiry form.
-  const url = str(s.settings.button_url);
-  const label = str(s.settings.button_text, "Request a quote");
+  const url = cur.button_url;
+  const label = cur.button_text || "Request a quote";
 
   return (
-    <section className="sf-sv-hero">
-      <div className="sf-sv-hero-c">
+    <section className={`sf-sv-hero${cur.image ? " sf-sv-hero--media" : ""}`} data-sf-transition={show.transition} {...show.pauseHandlers}>
+      {cur.image && (
+        <>
+          <img key={animated ? show.index : undefined} {...enter} className="sf-sv-hero-img" src={cur.image} alt="" />
+          {cur.overlay !== false && <div className="sf-sv-hero-scrim" />}
+        </>
+      )}
+      <div className="sf-sv-hero-c" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-sv-eyebrow">{store.name}</span>
-        <h1 className="sf-sv-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
-        <p className="sf-sv-sub">{str(s.settings.subtitle, store.tagline || "Professional work, done properly, on time.")}</p>
+        <h1 className="sf-sv-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
+        <p className="sf-sv-sub">{cur.subtitle || store.tagline || "Professional work, done properly, on time."}</p>
         <div className="sf-sv-acts">
           {url
             ? <a className="sf-sv-cta" href={url}>{label}</a>
@@ -151,6 +167,7 @@ function ServiceHero({ s, store }: SectionProps) {
           <span><HugeiconsIcon icon={CheckmarkCircle02Icon} size={14} /> Work guaranteed</span>
         </div>
       </div>
+      <HeroSlideshowControls show={show} />
     </section>
   );
 }

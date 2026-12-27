@@ -27,6 +27,7 @@ import {
   CartButton,
   EmptyCatalog,
   FooterProps,
+  HeroSlideshowControls,
   NavbarProps,
   PinSaveButton,
   ProductMedia,
@@ -39,6 +40,7 @@ import {
   str,
   useCardAction,
   useFacet,
+  useHeroSlides,
   useHasSection,
   useQuickViewTrigger,
 } from "../shared";
@@ -48,6 +50,7 @@ import {
   PlusSignIcon,
   ShoppingBag03Icon,
   Restaurant02Icon,
+  UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { SocialLinks } from "../SocialLinks";
 import { useSiteSettings } from "../siteSettings";
@@ -75,6 +78,8 @@ const styles = `
 .sf-l-menu .sf-mn-order:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .sf-l-menu .sf-mn-cart { position: relative; display: flex; align-items: center; padding: 8px; border-radius: 10px; color: var(--sf-text); text-decoration: none; transition: background .15s; }
 .sf-l-menu .sf-mn-cart:hover { background: rgba(0,0,0,.05); }
+.sf-l-menu .sf-mn-acct { display: flex; align-items: center; padding: 8px; border-radius: 10px; color: var(--sf-text); text-decoration: none; transition: background .15s; }
+.sf-l-menu .sf-mn-acct:hover { background: rgba(0,0,0,.05); }
 .sf-l-menu .sf-mn-cart-n { position: absolute; top: 0; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9999px; background: var(--sf-primary); color: #fff; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
 
 /* Footer — a warm dark panel, inverted out of the store's own two colours so
@@ -95,7 +100,7 @@ const styles = `
 .sf-l-menu .sf-mn-hours span:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
 .sf-l-menu .sf-mn-addr { font-size: 14px; line-height: 1.7; opacity: .72; white-space: pre-line; }
 .sf-l-menu .sf-mn-social { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.sf-l-menu .sf-mn-social a { border: 1px solid color-mix(in srgb, var(--sf-bg) 28%, transparent); border-radius: 9999px; padding: 6px 14px; font-size: 13px; font-weight: 700; opacity: .8; }
+.sf-l-menu .sf-mn-social a { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid color-mix(in srgb, var(--sf-bg) 28%, transparent); border-radius: 9999px; padding: 0; opacity: .8; }
 .sf-l-menu .sf-mn-social a:hover { border-color: color-mix(in srgb, var(--sf-bg) 55%, transparent); }
 .sf-l-menu .sf-mn-foot-cta { display: inline-flex; align-items: center; height: 42px; padding: 0 20px; margin-top: 16px; border-radius: var(--sf-r, 10px); background: var(--sf-primary); color: #fff; font-size: 14px; font-weight: 800; opacity: 1; transition: filter .15s; }
 .sf-l-menu .sf-mn-foot-cta:hover { filter: brightness(1.08); opacity: 1; }
@@ -299,21 +304,25 @@ function MenuFeatured({ s, store }: SectionProps) {
 }
 
 function MenuHero({ s, store }: SectionProps) {
+  const show = useHeroSlides(s.settings);
   if (!s.enabled) return null;
-  const image = str(s.settings.image);
+  const cur = show.current;
+  const animated = show.slides.length > 1;
+  const enter = animated ? { "data-sf-slide-enter": "" } : {};
 
   return (
-    <section className="sf-mn-hero">
-      {image
-        ? <img src={image} alt="" className="sf-mn-hero-img" />
-        : <div className="sf-mn-hero-img" style={{ background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent))" }} />}
-      {bool(s.settings.overlay, true) && <div className="sf-mn-scrim" />}
-      <div className="sf-mn-hero-c">
+    <section className="sf-mn-hero" data-sf-transition={show.transition} {...show.pauseHandlers}>
+      {cur.image
+        ? <img key={animated ? show.index : undefined} {...enter} src={cur.image} alt="" className="sf-mn-hero-img" />
+        : <div key={animated ? show.index : undefined} {...enter} className="sf-mn-hero-img" style={{ background: "linear-gradient(135deg, var(--sf-primary), var(--sf-accent))" }} />}
+      {cur.overlay !== false && <div className="sf-mn-scrim" />}
+      <div className="sf-mn-hero-c" key={animated ? `copy-${show.index}` : undefined} {...enter}>
         <span className="sf-mn-eyebrow">{store.name}</span>
-        <h1 className="sf-mn-hero-h sf-d">{str(s.settings.title, `Welcome to ${store.name}`)}</h1>
-        <p className="sf-mn-hero-p">{str(s.settings.subtitle, store.tagline || "Freshly made, every day.")}</p>
-        <Link href="/shop" className="sf-mn-hero-btn">{str(s.settings.button_text, "See the menu")}</Link>
+        <h1 className="sf-mn-hero-h sf-d">{cur.title || `Welcome to ${store.name}`}</h1>
+        <p className="sf-mn-hero-p">{cur.subtitle || store.tagline || "Freshly made, every day."}</p>
+        <Link href={cur.button_url || "/shop"} className="sf-mn-hero-btn">{cur.button_text || "See the menu"}</Link>
       </div>
+      <HeroSlideshowControls show={show} />
     </section>
   );
 }
@@ -389,6 +398,9 @@ function MenuNavbar({ store, cfg }: NavbarProps) {
 
           <div className="sf-mn-nav-actions">
             {store.phone && <a href={`tel:${store.phone}`} className="sf-mn-order">Order now</a>}
+            <a href="/account" className="sf-mn-acct" aria-label="Account and orders" title="Account & orders">
+              <HugeiconsIcon icon={UserCircleIcon} size={21} />
+            </a>
             <CartButton className="sf-mn-cart" badgeClassName="sf-mn-cart-n" />
           </div>
         </div>
@@ -453,7 +465,10 @@ function MenuFooter({ settings, store }: FooterProps) {
 
         <div className="sf-mn-foot-col">
           <h2>Menu</h2>
-          <ul>{links.map((l, i) => <li key={i}><a href={l.url}>{l.label}</a></li>)}</ul>
+          <ul>
+            {links.map((l, i) => <li key={i}><a href={l.url}>{l.label}</a></li>)}
+            <li><a href="/account">Account &amp; orders</a></li>
+          </ul>
         </div>
 
         {(store.phone || store.email) && (

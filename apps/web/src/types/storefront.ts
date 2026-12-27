@@ -99,7 +99,11 @@ export type StorefrontLayout =
   | "menu"
   | "techgrid"
   | "showcase"
-  | "service";
+  | "service"
+  | "home"
+  | "crafts"
+  | "digital"
+  | "perfume";
 
 export interface StorefrontConfig {
   id?: string;

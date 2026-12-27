@@ -307,6 +307,18 @@ export const orderApi = {
     api.post<{ sent: boolean; to: string }>(`/orders/${id}/downloads/`),
 };
 
+// ─── Customers ────────────────────────────────────────────────────────────
+//
+// The merchant's customer book. Shop-scoped on the server through the same
+// accessible_stores helper as orders and products; one list with a `store`
+// filter rather than a nested endpoint.
+
+export const customerApi = {
+  list: (params?: CustomerListParams) =>
+    api.get<Paginated<MerchantCustomer>>("/customers/", { params }),
+  get: (id: string) => api.get<MerchantCustomerDetail>(`/customers/${id}/`),
+};
+
 
 // ─── Analytics ────────────────────────────────────────────────────────────
 //
@@ -332,9 +344,10 @@ export const storefrontApi = {
   reorderSections: (storeId: string, sections: Array<{ id: string; order: number }>) =>
     api.post(`/storefront/sections/reorder/?store_id=${storeId}`, { sections }),
   publish: (storeId: string) => api.post(`/storefront/publish/?store_id=${storeId}`),
-  uploadSectionImage: (storeId: string, sectionId: string, file: File) => {
+  uploadSectionImage: (storeId: string, sectionId: string, file: File, slideIndex?: number) => {
     const fd = new FormData();
     fd.append("image", file);
+    if (typeof slideIndex === "number") fd.append("slide_index", String(slideIndex));
     return api.post(`/storefront/sections/${sectionId}/upload-image/?store_id=${storeId}`, fd, {
       headers: { "Content-Type": "multipart/form-data" },
     });
@@ -535,10 +548,143 @@ export const publicStorefrontApi = {
     publicApi.post<EnquiryResult>(`/public/storefront/${slug}/enquiries/`, { answers }),
   /**
    * What a download link resolves to. Unauthenticated: the token in the URL is
-   * the credential, because a Koraa storefront has no shopper accounts.
+   * the credential.
    */
   getDownload: (token: string) =>
     publicApi.get<DownloadManifest>(`/public/download/${token}/`),
+};
+
+// ─── Shopper account ──────────────────────────────────────────────────────
+//
+// A shopper account belongs to one storefront, not to the merchant dashboard.
+// Its tokens live under their own storage keys and its axios instance has its
+// own refresh handler: reusing the merchant `api` client here would attach a
+// merchant token, redirect to the merchant login on 401, and mix the two
+// sessions on the same origin. The keys are deliberately not `koraa_access`.
+//
+// Every storefront lives on its own hostname (subdomain or custom domain), so
+// browser storage is already scoped per shop. The backend still scopes every
+// account query by store as well; this is a convenience, not the boundary.
+
+const SHOPPER_ACCESS_KEY = "koraa_shopper_access";
+const SHOPPER_REFRESH_KEY = "koraa_shopper_refresh";
+
+export const shopperTokens = {
+  access(): string | null {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem(SHOPPER_ACCESS_KEY);
+  },
+  refresh(): string | null {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem(SHOPPER_REFRESH_KEY);
+  },
+  set(tokens: { access: string; refresh?: string }): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(SHOPPER_ACCESS_KEY, tokens.access);
+    if (tokens.refresh) localStorage.setItem(SHOPPER_REFRESH_KEY, tokens.refresh);
+  },
+  clear(): void {
+    if (typeof window === "undefined") return;
+    localStorage.removeItem(SHOPPER_ACCESS_KEY);
+    localStorage.removeItem(SHOPPER_REFRESH_KEY);
+  },
+  hasSession(): boolean {
+    return Boolean(this.access());
+  },
+};
+
+const shopperApi = axios.create({
+  baseURL: API_BASE_URL,
+  headers: { "Content-Type": "application/json" },
+});
+
+shopperApi.interceptors.request.use((config) => {
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem(SHOPPER_ACCESS_KEY);
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+let shopperRefreshPromise: Promise<string> | null = null;
+
+async function refreshShopperAccess(): Promise<string> {
+  if (shopperRefreshPromise) return shopperRefreshPromise;
+  shopperRefreshPromise = (async () => {
+    if (typeof window === "undefined") {
+      throw new Error("Shopper refresh is browser-only");
+    }
+    const refresh = localStorage.getItem(SHOPPER_REFRESH_KEY);
+    if (!refresh) throw new Error("No shopper refresh token");
+    const { data } = await axios.post(`${API_BASE_URL}/auth/token/refresh/`, {
+      refresh,
+    });
+    localStorage.setItem(SHOPPER_ACCESS_KEY, data.access);
+    // The backend rotates and blacklists refresh tokens on use, so persist the
+    // new refresh token or the second refresh in a session would fail.
+    if (data.refresh) localStorage.setItem(SHOPPER_REFRESH_KEY, data.refresh);
+    return data.access as string;
+  })().finally(() => {
+    shopperRefreshPromise = null;
+  });
+  return shopperRefreshPromise;
+}
+
+shopperApi.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const original = error.config;
+    if (error.response?.status === 401 && !original._retry) {
+      original._retry = true;
+      if (!shopperTokens.refresh()) {
+        shopperTokens.clear();
+        return Promise.reject(error);
+      }
+      try {
+        const access = await refreshShopperAccess();
+        original.headers.Authorization = `Bearer ${access}`;
+        return shopperApi(original);
+      } catch {
+        shopperTokens.clear();
+      }
+    }
+    return Promise.reject(error);
+  },
+);
+
+/**
+ * Shopper account endpoints.
+ *
+ * ``register`` and ``login`` use the unauthenticated client: a stale token in
+ * storage must not leak into a sign-in request. Everything else uses the
+ * shopper client, and ``checkout`` is the same order-creation endpoint the
+ * guest uses, sent with the shopper token so the backend can attach the order
+ * to the signed-in account when the emails match.
+ */
+export const shopperAccountApi = {
+  register: (domain: string, data: ShopperRegisterData) =>
+    publicApi.post<ShopperAuthResponse>(
+      `/public/storefront/${domain}/account/register/`,
+      data,
+    ),
+  login: (domain: string, data: LoginData) =>
+    publicApi.post<ShopperAuthResponse>(
+      `/public/storefront/${domain}/account/login/`,
+      data,
+    ),
+  me: (domain: string) =>
+    shopperApi.get<ShopperAccount>(`/public/storefront/${domain}/account/me/`),
+  orders: (domain: string, params?: { page?: number }) =>
+    shopperApi.get<Paginated<ShopperOrder>>(
+      `/public/storefront/${domain}/account/orders/`,
+      { params },
+    ),
+  order: (domain: string, id: string) =>
+    shopperApi.get<ShopperOrder>(
+      `/public/storefront/${domain}/account/orders/${id}/`,
+    ),
+  checkout: (domain: string, data: CheckoutData) =>
+    shopperApi.post<CreatedOrder>(`/public/storefront/${domain}/orders/`, data),
 };
 
 // ─── Types ────────────────────────────────────────────────────────────────
@@ -849,12 +995,123 @@ export interface MerchantOrder {
 
 export interface OrderListParams {
   store?: string;
+  customer?: string;
   payment_status?: string;
   search?: string;
   ordering?: string;
   page?: number;
   created_at__gte?: string;
   created_at__lte?: string;
+}
+
+// ─── Customer types ───────────────────────────────────────────────────────
+
+export interface MerchantCustomer {
+  id: string;
+  store: string;
+  store_name: string;
+  store_slug: string;
+  currency: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  city: string;
+  /** True once the buyer has a storefront shopper account at this shop. */
+  has_account: boolean;
+  order_count: number;
+  total_spent: string;
+  last_order_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MerchantCustomerRecentOrder {
+  id: string;
+  reference: string;
+  total_amount: string;
+  currency: string;
+  payment_status: PaymentState;
+  item_count: number;
+  created_at: string;
+}
+
+export interface MerchantCustomerDetail extends MerchantCustomer {
+  recent_orders: MerchantCustomerRecentOrder[];
+}
+
+export interface CustomerListParams {
+  store?: string;
+  search?: string;
+  has_account?: "true" | "false";
+  ordering?: string;
+  page?: number;
+}
+
+// ─── Shopper account types ────────────────────────────────────────────────
+
+export interface ShopperAccount {
+  id: string;
+  store: string;
+  store_name: string;
+  currency: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  city: string;
+  has_account: boolean;
+  order_count: number;
+  total_spent: string;
+  last_order_at: string | null;
+  created_at: string;
+}
+
+export interface ShopperAuthResponse {
+  account: ShopperAccount;
+  access: string;
+  refresh: string;
+}
+
+export interface ShopperRegisterData {
+  full_name: string;
+  email: string;
+  phone?: string;
+  city?: string;
+  password: string;
+  password_confirm: string;
+}
+
+export interface ShopperOrderItem {
+  id: string;
+  product: string | null;
+  product_name: string;
+  quantity: number;
+  price: string;
+}
+
+export interface ShopperOrder {
+  id: string;
+  reference: string;
+  store: string;
+  currency: string;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string;
+  shipping_address: string;
+  city: string;
+  postal_code: string;
+  notes: string;
+  total_amount: string;
+  delivery_fee: string;
+  discount_code: string;
+  discount_amount: string;
+  payment_status: PaymentState;
+  payment_status_display: string;
+  payment_link: string | null;
+  settled: boolean;
+  paid_at: string | null;
+  items: ShopperOrderItem[];
+  created_at: string;
+  updated_at: string;
 }
 
 // ─── Analytics types ──────────────────────────────────────────────────────

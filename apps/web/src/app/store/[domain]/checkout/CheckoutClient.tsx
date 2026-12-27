@@ -5,8 +5,11 @@ import Link from "next/link";
 import { useCartStore } from "@/stores/cart";
 import {
   publicStorefrontApi,
+  shopperAccountApi,
+  shopperTokens,
   type CreatedOrder,
   type OrderStatus,
+  type ShopperAccount,
 } from "@/lib/api";
 import { apiErrorMessage, parseApiError } from "@/lib/apiErrors";
 import { trackEvent } from "@/lib/analytics";
@@ -37,6 +40,7 @@ import {
   MinusSignIcon,
   PlusSignIcon,
   Delete02Icon,
+  UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 
 type StoreTheme = {
@@ -88,6 +92,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
   const [mounted, setMounted] = useState(false);
   const [theme, setTheme] = useState<StoreTheme | null>(null);
   const [shopBlocked, setShopBlocked] = useState<"locked" | "missing" | null>(null);
+  const [shopper, setShopper] = useState<ShopperAccount | null>(null);
 
   const [formData, setFormData] = useState({
     customer_email: "",
@@ -195,8 +200,54 @@ export default function CheckoutClient({ domain }: { domain: string }) {
     });
   }, [domain]);
 
+  // Prefill from a signed-in shopper account. Guest checkout stays the
+  // default: without a shopper session this never fires, and fields the
+  // shopper has already typed are left alone.
+  useEffect(() => {
+    if (!shopperTokens.hasSession()) return;
+    let cancelled = false;
+    shopperAccountApi
+      .me(domain)
+      .then((res) => {
+        if (cancelled) return;
+        const account = res.data;
+        setShopper(account);
+        const parts = (account.full_name || "").trim().split(/\s+/).filter(Boolean);
+        const first = parts[0] || "";
+        const last = parts.slice(1).join(" ");
+        setFormData((prev) => ({
+          ...prev,
+          customer_email: prev.customer_email || account.email || "",
+          customer_phone: prev.customer_phone || account.phone || "",
+          firstName: prev.firstName || first,
+          lastName: prev.lastName || last,
+          city: prev.city || account.city || "",
+        }));
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) {
+          shopperTokens.clear();
+          setShopper(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [domain]);
+
   const currency = theme?.currency || "XAF";
   const money = (value: string | number) => formatPrice({ currency }, value);
+  const normalizeEmail = (value: string) => value.trim().toLowerCase();
+  const shopperMatchesEmail = Boolean(
+    shopper && normalizeEmail(shopper.email) === normalizeEmail(formData.customer_email),
+  );
+  const accountLink = `/account?next=/checkout${
+    formData.customer_email.trim()
+      ? `&email=${encodeURIComponent(formData.customer_email.trim())}`
+      : ""
+  }`;
 
   // ── Form ───────────────────────────────────────────────────────────────────
 
@@ -229,18 +280,37 @@ export default function CheckoutClient({ domain }: { domain: string }) {
     if (!validateDetails()) return;
 
     setState({ kind: "creating" });
+    const payload = {
+      customer_name: `${formData.firstName} ${formData.lastName}`.trim(),
+      customer_email: formData.customer_email.trim(),
+      customer_phone: formData.customer_phone.trim(),
+      shipping_address: formData.shipping_address.trim(),
+      city: formData.city.trim(),
+      postal_code: formData.postal_code.trim(),
+      items: items.map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
+      ...(discountCode.trim() ? { discount_code: discountCode.trim() } : {}),
+      ...(orderNotes.trim() ? { notes: orderNotes.trim() } : {}),
+    };
     try {
-      const res = await publicStorefrontApi.checkout(domain, {
-        customer_name: `${formData.firstName} ${formData.lastName}`.trim(),
-        customer_email: formData.customer_email.trim(),
-        customer_phone: formData.customer_phone.trim(),
-        shipping_address: formData.shipping_address.trim(),
-        city: formData.city.trim(),
-        postal_code: formData.postal_code.trim(),
-        items: items.map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
-        ...(discountCode.trim() ? { discount_code: discountCode.trim() } : {}),
-        ...(orderNotes.trim() ? { notes: orderNotes.trim() } : {}),
-      });
+      let res;
+      if (shopperMatchesEmail) {
+        try {
+          // The shopper client attaches the shopper's token, so the backend
+          // links this order to their account. A rejected token (expired
+          // session that could not refresh) falls back to guest checkout —
+          // authentication runs before the order is created, so there is no
+          // risk of placing the order twice.
+          res = await shopperAccountApi.checkout(domain, payload);
+        } catch (err: unknown) {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          if (status !== 401 && status !== 403) throw err;
+          shopperTokens.clear();
+          setShopper(null);
+          res = await publicStorefrontApi.checkout(domain, payload);
+        }
+      } else {
+        res = await publicStorefrontApi.checkout(domain, payload);
+      }
       setState({ kind: "review", order: res.data });
     } catch (err: unknown) {
       const parsed = parseApiError(
@@ -428,6 +498,14 @@ export default function CheckoutClient({ domain }: { domain: string }) {
       .co-nav-back { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; border: none; background: ${secondaryBg}; color: ${textColor}; cursor: pointer; flex-shrink: 0; transition: background 0.15s; }
       .co-nav-back:hover { background: rgba(0,0,0,0.08); }
       .co-nav-title { font-size: 20px; font-weight: 800; color: ${textColor}; }
+      .co-nav-account { margin-left: auto; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: ${textColor}; text-decoration: none; transition: background 0.15s; }
+      .co-nav-account:hover { background: rgba(0,0,0,0.06); }
+      .co-account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; border-radius: 12px; background: ${secondaryBg}; border: 1px solid rgba(0,0,0,0.06); font-size: 13px; line-height: 1.5; margin-bottom: 18px; }
+      .co-account > svg { flex-shrink: 0; color: ${primary}; }
+      .co-account-text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+      .co-account-link { color: ${primary}; font-weight: 700; text-decoration: none; white-space: nowrap; }
+      .co-account-link:hover { text-decoration: underline; }
+      .co-account-btn { border: none; background: transparent; padding: 0; color: ${primary}; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
       .co-body { max-width: 600px; margin: 0 auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 20px; }
       .co-breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; opacity: 0.6; }
       .co-breadcrumb span.active { opacity: 1; font-weight: 600; color: ${primary}; }
@@ -556,6 +634,18 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           <Link href="/" className="co-btn" style={{ textDecoration: "none", maxWidth: 260, margin: "0 auto" }}>
             Continue shopping
           </Link>
+          <div style={{ marginTop: 16 }}>
+            <Link
+              href={
+                shopperMatchesEmail
+                  ? "/account"
+                  : `/account?email=${encodeURIComponent(formData.customer_email.trim())}`
+              }
+              style={{ color: primary, fontSize: 13.5, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 3 }}
+            >
+              {shopperMatchesEmail ? "View your orders" : "Track your orders"}
+            </Link>
+          </div>
         </div>
         {whatsappButton}
       </div>
@@ -584,6 +674,18 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           <Link href="/" className="co-btn co-btn-ghost" style={{ textDecoration: "none", maxWidth: 260, margin: "20px auto 0" }}>
             Back to the shop
           </Link>
+          <div style={{ marginTop: 14 }}>
+            <Link
+              href={
+                shopperMatchesEmail
+                  ? "/account"
+                  : `/account?email=${encodeURIComponent(formData.customer_email.trim())}`
+              }
+              style={{ color: primary, fontSize: 13.5, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 3 }}
+            >
+              {shopperMatchesEmail ? "Track this order in your account" : "Track this order"}
+            </Link>
+          </div>
         </div>
         {whatsappButton}
       </div>
@@ -650,6 +752,14 @@ export default function CheckoutClient({ domain }: { domain: string }) {
             <HugeiconsIcon icon={ArrowLeft02Icon} size={18} />
           </Link>
           <span className="co-nav-title">My Cart</span>
+          <Link
+            href="/account"
+            className="co-nav-account"
+            aria-label="Account and orders"
+            title="Account & orders"
+          >
+            <HugeiconsIcon icon={UserCircleIcon} size={21} />
+          </Link>
         </div>
       </nav>
 
@@ -752,6 +862,58 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           </div>
 
           <form onSubmit={submitDetails} noValidate>
+            {!onReview && (
+              <div className="co-account">
+                <HugeiconsIcon icon={UserCircleIcon} size={19} />
+                <span className="co-account-text">
+                  {shopper ? (
+                    shopperMatchesEmail ? (
+                      <>
+                        Signed in as <strong>{shopper.email}</strong>. This order will be saved
+                        to your account.
+                      </>
+                    ) : (
+                      <>
+                        Signed in as <strong>{shopper.email}</strong>.
+                      </>
+                    )
+                  ) : (
+                    <>Have an account? Sign in to save your details and track your payments.</>
+                  )}
+                </span>
+                {shopper ? (
+                  shopperMatchesEmail ? (
+                    <Link href="/account" className="co-account-link">
+                      Account &amp; orders
+                    </Link>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="co-account-btn"
+                        onClick={() => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            customer_email: shopper.email,
+                          }));
+                          setErrors((prev) => (prev.customer_email ? { ...prev, customer_email: "" } : prev));
+                        }}
+                      >
+                        Use my email
+                      </button>
+                      <Link href="/account" className="co-account-link">
+                        Account
+                      </Link>
+                    </>
+                  )
+                ) : (
+                  <Link href={accountLink} className="co-account-link">
+                    Sign in
+                  </Link>
+                )}
+              </div>
+            )}
+
             <div className="co-section">
               <div className="co-section-title">
                 <span className="co-step">1</span> Contact Information
@@ -882,12 +1044,21 @@ export default function CheckoutClient({ domain }: { domain: string }) {
                   </div>
                 )}
 
-                <div style={{ padding: 16, background: bg, borderRadius: 8, border: "1px solid rgba(0,0,0,0.05)", marginBottom: 20, fontSize: 13, lineHeight: 1.6 }}>
+                <div style={{ padding: 16, background: bg, borderRadius: 8, border: "1px solid rgba(0,0,0,0.05)", marginBottom: 12, fontSize: 13, lineHeight: 1.6 }}>
                   <strong>Deliver to:</strong><br />
                   {formData.firstName} {formData.lastName}<br />
                   {formData.shipping_address}, {formData.city}<br />
                   {formData.customer_email}{formData.customer_phone && ` • ${formData.customer_phone}`}
                 </div>
+
+                {shopperMatchesEmail && (
+                  <p style={{ fontSize: 12.5, opacity: 0.6, lineHeight: 1.55, marginBottom: 16 }}>
+                    This order will appear in your account.{" "}
+                    <Link href="/account" style={{ color: primary, fontWeight: 700 }}>
+                      Track orders
+                    </Link>
+                  </p>
+                )}
 
                 {/* Delivery fee info */}
                 <div style={{ padding: 14, background: "rgba(0,0,0,0.03)", borderRadius: 8, marginBottom: 16, fontSize: 12.5, lineHeight: 1.6 }}>
