@@ -59,11 +59,6 @@ export function middleware(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").toLowerCase();
   const { pathname, search } = request.nextUrl;
 
-  // Allow robots.txt and sitemap.xml through without rewriting
-  if (pathname === "/robots.txt" || pathname === "/sitemap.xml") {
-    return NextResponse.next();
-  }
-
   // Allow Google verification files and common SEO files through
   if (pathname.match(/^\/google[a-f0-9]+\.html$/) || pathname === "/.well-known" || pathname.startsWith("/.well-known/")) {
     return NextResponse.next();

@@ -901,6 +901,50 @@ class StorefrontRobotsView(APIView):
 #: Crawlers that are allowed through on "search engines only".
 _SEARCH_AGENTS = ["Googlebot", "Bingbot", "DuckDuckBot", "Slurp", "YandexBot", "Baiduspider"]
 
+#: Content-Signal policy written into the robots.txt groups.
+_CONTENT_SIGNAL = "search=yes,ai-input=yes,ai-train=yes,use=full"
+_SEARCH_ONLY_CONTENT_SIGNAL = "search=yes,ai-input=no,ai-train=no,use=reference"
+
+#: AI crawlers, search indexers and user-triggered fetchers. Named explicitly in
+#: "allow_all" so they are clearly welcome on a public shop unless the merchant
+#: has blocked that agent. Must stay in step with AI_CRAWLERS in
+#: apps/web/src/app/robots.txt/route.ts.
+_AI_AGENTS = [
+    "GPTBot",
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "ClaudeBot",
+    "Claude-SearchBot",
+    "Claude-User",
+    "anthropic-ai",
+    "Google-Extended",
+    "Applebot-Extended",
+    "PerplexityBot",
+    "Perplexity-User",
+    "CCBot",
+    "Amazonbot",
+    "Bytespider",
+    "Meta-ExternalAgent",
+    "Meta-ExternalFetcher",
+    "FacebookBot",
+    "DuckAssistBot",
+    "MistralAI-User",
+    "cohere-ai",
+    "cohere-training-data-crawler",
+    "AI2Bot",
+    "Ai2Bot-Dolma",
+    "Diffbot",
+    "ImagesiftBot",
+    "Omgilibot",
+    "YouBot",
+    "Timpibot",
+    "Webzio-Extended",
+    "img2dataset",
+    "FriendlyCrawler",
+    "PanguBot",
+    "Kangaroo Bot",
+]
+
 
 def _robots_txt(store, request) -> str:
     """The robots.txt for one shop.
@@ -918,23 +962,57 @@ def _robots_txt(store, request) -> str:
 
     mode = site_settings.get(store, "crawlers")
     delay = site_settings.get(store, "crawl_delay")
+    blocked_agents = site_settings.get(store, "blocked_agents")
 
     # Named refusals come first: a crawler stops at the first group matching its
     # own user-agent, so a specific Disallow after a wildcard Allow still wins.
-    for agent in site_settings.get(store, "blocked_agents"):
+    for agent in blocked_agents:
         lines += ["", f"User-agent: {agent}", "Disallow: /"]
 
     if mode == "block_all":
         lines += ["", "User-agent: *", "Disallow: /"]
+        if delay:
+            lines.append(f"Crawl-delay: {delay}")
     elif mode == "search_only":
         for agent in _SEARCH_AGENTS:
-            lines += ["", f"User-agent: {agent}", "Allow: /"]
+            lines += [
+                "",
+                f"User-agent: {agent}",
+                f"Content-Signal: {_SEARCH_ONLY_CONTENT_SIGNAL}",
+                "Allow: /",
+            ]
         lines += ["", "User-agent: *", "Disallow: /"]
+        if delay:
+            lines.append(f"Crawl-delay: {delay}")
     else:
-        lines += ["", "User-agent: *", "Allow: /", "Disallow: /checkout", "Disallow: /cart"]
+        lines += [
+            "",
+            "User-agent: *",
+            f"Content-Signal: {_CONTENT_SIGNAL}",
+            "Allow: /",
+            "Disallow: /checkout",
+            "Disallow: /cart",
+        ]
+        if delay:
+            lines.append(f"Crawl-delay: {delay}")
 
-    if delay:
-        lines += [f"Crawl-delay: {delay}"]
+        # Invite AI crawlers and assistants explicitly. An agent the merchant
+        # blocked is skipped so its Disallow group stays its only matching group.
+        lines += ["", "# AI Crawlers"]
+        blocked = {str(agent).strip().lower() for agent in blocked_agents}
+        for agent in _AI_AGENTS:
+            if agent.lower() in blocked:
+                continue
+            lines += [
+                "",
+                f"User-agent: {agent}",
+                f"Content-Signal: {_CONTENT_SIGNAL}",
+                "Allow: /",
+                "Disallow: /checkout",
+                "Disallow: /cart",
+            ]
+            if delay:
+                lines.append(f"Crawl-delay: {delay}")
 
     extra = site_settings.get(store, "custom_robots").strip()
     if extra:
