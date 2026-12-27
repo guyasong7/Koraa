@@ -19,6 +19,12 @@ export interface Store {
   social_image?: string | null;
   seo_title?: string;
   seo_description?: string;
+  /**
+   * Canonical public origin for the shop, from `Store.storefront_url`:
+   * the verified custom domain when one is connected, otherwise the
+   * `<slug>.<root domain>` subdomain. Absent on a preview or an older payload.
+   */
+  storefront_url?: string;
 }
 
 /**
@@ -65,6 +71,9 @@ export interface SiteSettings {
 
   pinterest_save?: "off" | "hover" | "always";
   pinterest_verify?: string;
+
+  google_site_verification?: string;
+  bing_site_verification?: string;
 
   allow_koraa_promotion?: boolean;
 

@@ -1,14 +1,14 @@
 """
 Site settings — the shop-wide preferences that are not design and not content.
 
-Thirteen panels' worth: who may see the site, what languages it declares, how
+Fourteen panels' worth: who may see the site, what languages it declares, how
 it treats cookies, which crawlers it allows, how it optimises images, and so
 on. They have three things in common, and the shape of this module follows
 from them.
 
 **One schema, both ends.** Every field is declared once, here, with its kind,
 its choices, its label and its help text. The API serves that declaration
-alongside the values, and the dashboard renders whatever it is given. Thirteen
+alongside the values, and the dashboard renders whatever it is given. Fourteen
 panels written as bespoke forms would restate every choice list in TypeScript
 and drift from this file within a release.
 
@@ -469,6 +469,31 @@ PANELS: list[Panel] = [
                 max_length=2000,
                 help="Appended verbatim. Only use this if you know the syntax — "
                      "a bad rule here can hide your whole shop.",
+            ),
+        ],
+    ),
+    Panel(
+        key="search_engines",
+        title="Search Engine Verification",
+        blurb="Prove you own your shop to Google Search Console or Bing "
+              "Webmaster Tools. These tags appear on every public page of "
+              "your storefront; verification is optional and only needed if "
+              "you want to submit sitemaps or inspect search traffic there.",
+        fields=[
+            Field(
+                "google_site_verification", "Google site verification", STRING,
+                default="", max_length=120,
+                help="The content value from Google Search Console's HTML tag "
+                     "(the string after content=), not the whole tag. Canonical "
+                     "tags, sitemaps and robots rules are already generated for "
+                     "you, so you can also verify the domain at the Koraa "
+                     "level if you do not want a tag per shop.",
+            ),
+            Field(
+                "bing_site_verification", "Bing site verification", STRING,
+                default="", max_length=120,
+                help="The content value from Bing Webmaster Tools' meta tag "
+                     "(the tag named msvalidate.01), not the whole tag.",
             ),
         ],
     ),

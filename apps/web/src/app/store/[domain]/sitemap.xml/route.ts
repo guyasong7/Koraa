@@ -4,10 +4,14 @@
  * The robots.txt the backend writes ends with a `Sitemap:` line, so this has to
  * exist or every shop advertises a 404 to the crawlers it just invited.
  *
- * It lists exactly one URL, the shop's home page, because that is all a
- * storefront currently has: products render inside the catalogue section rather
- * than on pages of their own, and `/checkout` is disallowed in robots.txt. When
- * product pages exist they belong here, keyed off the same payload.
+ * It lists the pages a storefront actually has — the home page and the
+ * catalogue at `/shop`. Products open in a dialog on the catalogue rather than
+ * on pages of their own, and `/checkout`, `/account` and download links are
+ * disallowed or private, so they do not belong here.
+ *
+ * URLs use the shop's canonical origin (the verified custom domain when one is
+ * connected, otherwise its Koraa subdomain) rather than the request host, so a
+ * shop reachable on both hostnames points crawlers at one address.
  *
  * A locked or unresolvable shop gets an empty (but valid) sitemap rather than a
  * 404, since a crawler that has been pointed here should be told "nothing to
@@ -15,20 +19,30 @@
  */
 import { after } from "next/server";
 import { getStorefrontByDomain } from "@/lib/api";
+import { storefrontOrigin } from "@/lib/rootDomain";
 import { flushServerLogs, serverLog } from "@/lib/posthog-logs";
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
 
 function xml(urls: Array<{ loc: string; lastmod?: string }>) {
   const body = urls
     .map(
       u =>
-        `  <url><loc>${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ""}</url>`,
+        `  <url><loc>${escapeXml(u.loc)}</loc>${u.lastmod ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : ""}</url>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
 }
 
 export async function GET(
-  request: Request,
+  _request: Request,
   context: { params: Promise<{ domain: string }> },
 ) {
   const { domain } = await context.params;
@@ -48,13 +62,18 @@ export async function GET(
     return new Response(xml([]), { status: 200, headers });
   }
 
-  // The request URL is the storefront's own origin — the proxy rewrote the path
-  // but not the host — so links are correct on a slug subdomain and on a
-  // merchant's own domain without a second setting to keep in step.
-  const origin = new URL(request.url).origin;
+  const origin = storefrontOrigin(payload.store);
+  const updatedAt: unknown = payload.config?.updated_at;
+  const lastmod =
+    typeof updatedAt === "string" && !Number.isNaN(Date.parse(updatedAt))
+      ? updatedAt
+      : undefined;
 
   return new Response(
-    xml([{ loc: `${origin}/`, lastmod: payload.config?.updated_at }]),
+    xml([
+      { loc: `${origin}/`, lastmod },
+      { loc: `${origin}/shop`, lastmod },
+    ]),
     { status: 200, headers },
   );
 }

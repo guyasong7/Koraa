@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Site settings — thirteen panels of shop-wide preferences.
+ * Site settings — fourteen panels of shop-wide preferences.
  *
  * Rendered from the schema the API returns rather than from a form written here:
  * `backend/apps/stores/site_settings.py` declares every panel, every field, its
  * kind, its choices and its help text, and this page draws whatever it is given.
- * Thirteen bespoke forms would restate forty choice lists in TypeScript and
+ * Fourteen bespoke forms would restate forty choice lists in TypeScript and
  * drift from the backend within a release.
  *
  * Three panels need more than a field renderer can draw — a favicon upload, a

@@ -147,6 +147,11 @@ class PublicStorefrontConfigSerializer(serializers.ModelSerializer):
             "navigation",
             "footer",
             "announcement_bar",
+            # Needed by the storefront sitemap so <lastmod> is real rather than
+            # guessed at publish/build time. Both are display timestamps, not
+            # merchant secrets.
+            "published_at",
+            "updated_at",
         ]
 
     def get_store_logo(self, obj):

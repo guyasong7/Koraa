@@ -46,3 +46,30 @@ export function storefrontUrl(slug: string): string {
   const protocol = /(^|\.)localhost(:|$)/.test(ROOT_DOMAIN) ? "http" : "https";
   return `${protocol}://${storefrontHost(slug)}`;
 }
+
+/**
+ * Canonical public origin for a shop, from the API's `store.storefront_url`.
+ *
+ * Prefers the merchant's verified custom domain when the payload carries one
+ * and falls back to the slug host for a preview or an older payload. Metadata,
+ * JSON-LD and the sitemap all derive their URLs from this one origin so a shop
+ * reachable on both the subdomain and a custom domain still advertises a
+ * single canonical address.
+ */
+export function storefrontOrigin(store: {
+  slug: string;
+  storefront_url?: string | null;
+}): string {
+  const fromApi = (store.storefront_url || "").trim();
+  if (fromApi) {
+    try {
+      const url = new URL(fromApi);
+      if (url.protocol === "http:" || url.protocol === "https:") {
+        return url.origin;
+      }
+    } catch {
+      // Malformed URL: fall through to the slug host.
+    }
+  }
+  return storefrontUrl(store.slug);
+}

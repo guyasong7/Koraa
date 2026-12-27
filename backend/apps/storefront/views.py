@@ -709,6 +709,11 @@ def _storefront_payload(store, request) -> dict:
             "id": str(store.id),
             "name": store.name,
             "slug": store.slug,
+            # The canonical public origin: the verified custom domain when the
+            # merchant has one, otherwise <slug>.<root domain>. Metadata,
+            # JSON-LD and the sitemap use this rather than the request host so
+            # a shop reachable on two hostnames advertises one canonical URL.
+            "storefront_url": store.storefront_url,
             "tagline": store.tagline,
             "description": store.description,
             "logo": asset("logo"),

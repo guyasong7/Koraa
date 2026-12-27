@@ -1267,7 +1267,7 @@ export interface SeoReport {
 
 // ─── Site settings types ──────────────────────────────────────────────────
 //
-// Mirrors `backend/apps/stores/site_settings.py`, which declares the thirteen
+// Mirrors `backend/apps/stores/site_settings.py`, which declares the fourteen
 // panels, their fields, their choices and their help text. Nothing here
 // restates a choice list: the settings page renders whatever `panels` contains,
 // so a new setting is a backend-only change.
