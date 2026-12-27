@@ -33,6 +33,7 @@ must treat ``UNKNOWN`` as "change nothing and ask again later".
 
 import logging
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction as db_transaction
 from django.utils import timezone
@@ -193,7 +194,7 @@ def activate_subscription(tx_pk, fapshi_status_str: str) -> str:
             referred_user=tx.user, status=Referral.Status.PENDING
         ).first()
         if pending_ref:
-            pending_ref.reward_amount = int(tx.amount * 0.02)
+            pending_ref.reward_amount = int(tx.amount * Decimal("0.02"))
             pending_ref.status = Referral.Status.COMPLETED
             pending_ref.save(update_fields=["reward_amount", "status"])
 

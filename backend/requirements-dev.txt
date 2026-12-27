@@ -5,8 +5,8 @@
 
 ipython==8.26.0
 
-pytest==8.3.2
-pytest-django==4.8.0
-pytest-factoryboy==2.7.0
+pytest==9.2.0
+pytest-django==4.14.0
+pytest-factoryboy==2.8.1
 factory-boy==3.3.1
 faker==26.0.0

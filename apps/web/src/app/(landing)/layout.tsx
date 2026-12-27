@@ -6,7 +6,7 @@ import SmoothScroll from "@/components/SmoothScroll";
 import KoraaLogo from "@/components/KoraaLogo";
 import { RAILS } from "@/components/RailLogos";
 import "./landing.css";
-import { absoluteUrl, SITE_NAME, SITE_URL } from "@/lib/site";
+import { absoluteUrl, jsonForScript, SITE_NAME, SITE_URL } from "@/lib/site";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Facebook02Icon,
@@ -131,11 +131,11 @@ export default function LandingLayout({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonForScript(jsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(siteLinksSearchBox) }}
+        dangerouslySetInnerHTML={{ __html: jsonForScript(siteLinksSearchBox) }}
       />
       {/* The hero's opening states live in CSS, not in JS, so the copy cannot
           be painted at full size and then yanked back to animate. That means

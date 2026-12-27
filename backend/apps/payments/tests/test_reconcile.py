@@ -28,6 +28,7 @@ The sweep is tested for two properties the scheduled job depends on:
   sitting unresolved with nobody aware of it.
 """
 
+from decimal import Decimal
 from io import StringIO
 
 import pytest
@@ -362,7 +363,7 @@ class TestIdempotency:
 
         referral.refresh_from_db()
         assert referral.status == Referral.Status.COMPLETED
-        assert referral.reward_amount == int(tx.amount * 0.02)
+        assert referral.reward_amount == int(tx.amount * Decimal("0.02"))
 
     def test_a_sweep_after_a_browser_poll_adds_no_second_term(self, says_paid):
         """The race the ``settled_at`` lock exists for: the merchant's dashboard
