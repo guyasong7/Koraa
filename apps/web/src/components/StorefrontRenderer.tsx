@@ -19,6 +19,7 @@ import {
 } from "./storefront/shared";
 import type { FooterProps, NavbarProps } from "./storefront/shared";
 import { resolveLayout, resolveLayoutKey } from "./storefront/registry";
+import { fontStack } from "./storefront/fonts";
 import CartDrawer from "./storefront/CartDrawer";
 import ProductDialog from "./storefront/ProductDialog";
 import ContactForm from "./storefront/ContactForm";
@@ -767,28 +768,9 @@ const BUTTON_RADIUS: Record<string, string> = {
   rounded: "10px",
 };
 
-/**
- * Font name → the self-hosted family declared in app/layout.tsx.
- *
- * The config stores a human name ("Poppins"). Emitting that straight into
- * `font-family` only worked for fonts the visitor happened to have
- * installed; next/font renames each family to a hashed local face and
- * exposes it as a CSS variable, so the variable is the only reliable
- * handle. Anything unrecognised falls back to Inter rather than to the
- * browser default.
- */
-const FONT_VAR: Record<string, string> = {
-  Inter: "var(--font-inter)",
-  Outfit: "var(--font-outfit)",
-  Poppins: "var(--font-poppins)",
-  Lato: "var(--font-lato)",
-  Raleway: "var(--font-raleway)",
-  Nunito: "var(--font-nunito)",
-};
-
-export function fontStack(name: string | undefined, fallback: string): string {
-  return FONT_VAR[name ?? ""] ?? FONT_VAR[fallback] ?? FONT_VAR.Inter;
-}
+// Re-exported for the Blueprint type specimens, which imported `fontStack`
+// from this module before the font table moved to storefront/fonts.ts.
+export { fontStack } from "./storefront/fonts";
 
 /**
  * Product-grid density, from the chosen product_card_style.

@@ -14,39 +14,90 @@ def get_base_sections(business_type: str) -> list:
     }
 
     if business_type == "fashion":
+        # A fashion house is a campaign, not a catalogue. The runway layout
+        # leads with a full-bleed lookbook, product rails, edit tiles and a
+        # dark closing footer; the section copy below follows that rhythm.
         return [
             {
                 "type": StorefrontSection.SectionType.ANNOUNCEMENT_BAR,
                 "order": 1, "enabled": True,
-                "settings": {"text": "Free shipping on the new summer collection!", "bg_color": "#7f1d1d", "text_color": "#ffffff"},
+                "settings": {
+                    "text": "HELLO, DECEMBER! STEP INTO THE SEASON WITH EFFORTLESS STYLE. DISCOVER THE COLLECTION.",
+                    "bg_color": "#5b2333", "text_color": "#f4ede8",
+                },
             },
             {
                 "type": StorefrontSection.SectionType.HERO,
                 "order": 2, "enabled": True,
                 "settings": {
-                    "title": "Elevate Your Style",
-                    "subtitle": "Discover the latest trends and exclusive fashion pieces curated just for you.",
-                    "button_text": "Shop the Collection",
+                    "title": "It begins with a line.",
+                    "subtitle": "A thread pulled from heritage, a rhythm drawn from Aṣọ-Òké — cloth cut with intention for the woman who moves through the world on her own terms.",
+                    "button_text": "SHOP THE NEW ARRIVALS",
+                    "button_url": "/shop",
                     "image": "https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&q=80&w=2000",
                     "overlay": True,
                 },
             },
             {
-                "type": StorefrontSection.SectionType.CATEGORIES,
+                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
                 "order": 3, "enabled": True,
-                "settings": {"title": "Shop by Category", "show_all": True},
+                "settings": {"title": "Shop the new arrivals"},
             },
             {
-                "type": StorefrontSection.SectionType.FEATURED_PRODUCTS,
+                "type": StorefrontSection.SectionType.CATEGORIES,
                 "order": 4, "enabled": True,
-                "settings": {"title": "Trending Now"},
+                "settings": {"title": "Find the perfect piece", "show_all": True},
+            },
+            {
+                "type": StorefrontSection.SectionType.ABOUT,
+                "order": 5, "enabled": True,
+                "settings": {
+                    "title": "Our philosophy",
+                    "content": "We blend the sculptural with the soulful, drawing on heritage textiles and modern silhouettes to make pieces that feel like a second skin. Each collection is cut in small runs, finished by hand and made to be worn for years, not a season. Every piece carries the hand of the maker and the ease of the woman who wears it.",
+                    "image": "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&q=80&w=900",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.PROMO_BANNER,
+                "order": 6, "enabled": True,
+                "settings": {
+                    "title": "The Lovers Edit",
+                    "subtitle": "Considered pieces for slow mornings and long evenings. Limited runs, made to be kept.",
+                    "button_text": "EXPLORE THE EDIT",
+                    "button_url": "/shop",
+                    "image": "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&q=80&w=1600",
+                },
             },
             {
                 "type": StorefrontSection.SectionType.CATALOG,
-                "order": 5, "enabled": True,
-                "settings": {"title": "All Apparel", "show_sidebar": False},
+                "order": 7, "enabled": True,
+                "settings": {"title": "The full collection", "show_sidebar": False},
             },
-            footer
+            {
+                "type": StorefrontSection.SectionType.NEWSLETTER,
+                "order": 8, "enabled": True,
+                "settings": {
+                    "title": "Sign up for our newsletter",
+                    "subtitle": "First access to new arrivals, private edits and studio stories — straight to your inbox.",
+                    "placeholder": "Email address",
+                    "button_text": "Subscribe",
+                },
+            },
+            {
+                "type": StorefrontSection.SectionType.FOOTER,
+                "order": 9, "enabled": True,
+                "settings": {
+                    "tagline": "Sculptural silhouettes and heritage cloth, cut with intention.",
+                    "links": [
+                        {"label": "Contact Us", "url": "#contact"},
+                        {"label": "Shipping", "url": "/shop"},
+                        {"label": "Terms of Service", "url": "/shop"},
+                        {"label": "Refund and Return policy", "url": "/shop"},
+                        {"label": "About Us", "url": "#about"},
+                        {"label": "Size Chart", "url": "/shop"},
+                    ],
+                },
+            },
         ]
 
     elif business_type == "beauty":
@@ -783,18 +834,18 @@ def get_base_config(business_type: str) -> dict:
     """
 
     if business_type == "fashion":
-        # Deep oxblood on bone, editorial serif-ish pairing, square edges.
+        # Deep oxblood on warm cream, editorial serif headings and sans body.
         return {
-            "primary_color": "#7f1d1d",
-            "secondary_color": "#fafaf9",
-            "accent_color": "#991b1b",
-            "background_color": "#ffffff",
-            "text_color": "#171717",
-            "font": StorefrontConfig.Font.LATO,
-            "heading_font": StorefrontConfig.Font.RALEWAY,
+            "primary_color": "#5b2333",
+            "secondary_color": "#ece2d9",
+            "accent_color": "#49192f",
+            "background_color": "#f7f2ec",
+            "text_color": "#1c1517",
+            "font": StorefrontConfig.Font.RED_HAT_TEXT,
+            "heading_font": StorefrontConfig.Font.NEWSREADER,
             "button_style": StorefrontConfig.ButtonStyle.SQUARE,
             "product_card_style": StorefrontConfig.ProductCardStyle.LARGE,
-            "layout": StorefrontConfig.Layout.EDITORIAL,
+            "layout": StorefrontConfig.Layout.RUNWAY,
         }
 
     elif business_type == "beauty":

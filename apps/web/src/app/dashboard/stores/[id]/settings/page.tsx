@@ -719,7 +719,7 @@ export default function StorefrontEditor() {
                     <HugeiconsIcon icon={TextFontIcon} size={13} /> Font
                   </p>
                   <select className="input" value={config.font} onChange={e => setConfig({ ...config, font: e.target.value } as StorefrontConfig)} style={{ width: "100%", padding: "8px 12px" }}>
-                    {["Inter","Outfit","Poppins","Lato","Raleway","Nunito"].map(f => <option key={f} value={f}>{f}</option>)}
+                    {["Inter","Outfit","Poppins","Lato","Raleway","Nunito","Newsreader","Red Hat Text"].map(f => <option key={f} value={f}>{f}</option>)}
                   </select>
                 </div>
 

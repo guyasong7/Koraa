@@ -11,6 +11,7 @@ import {
   useFacet,
 } from "./shared";
 import { resolveLayout, resolveLayoutKey } from "./registry";
+import { fontStack } from "./fonts";
 import CartDrawer from "./CartDrawer";
 import ProductDialog from "./ProductDialog";
 import { CookieBanner } from "./CookieBanner";
@@ -135,11 +136,12 @@ export function ShopRenderer() {
 
   const vars = {
     "--sf-primary": config?.primary_color || STOREFRONT_DEFAULTS.primary,
+    "--sf-accent": config?.accent_color || STOREFRONT_DEFAULTS.accent,
     "--sf-text": config?.text_color || STOREFRONT_DEFAULTS.text,
     "--sf-bg": config?.background_color || STOREFRONT_DEFAULTS.background,
     "--sf-secondary": config?.secondary_color || STOREFRONT_DEFAULTS.secondary,
-    "--sf-font": config?.font || "Inter",
-    "--sf-heading-font": config?.heading_font || config?.font || "Outfit",
+    "--sf-font": fontStack(config?.font, "Inter"),
+    "--sf-heading-font": fontStack(config?.heading_font || config?.font, "Outfit"),
     "--sf-r": config?.button_style === "square" ? "0px" : config?.button_style === "pill" ? "9999px" : "10px",
     ...(layoutModule.vars || {}),
   } as React.CSSProperties;

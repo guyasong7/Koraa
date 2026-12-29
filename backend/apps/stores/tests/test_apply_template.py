@@ -281,6 +281,12 @@ class TestSectionMerge:
         existing["hero"].save(update_fields=["settings"])
         existing["footer"].settings = {"tagline": "Handmade in Douala"}
         existing["footer"].save(update_fields=["settings"])
+        # The fashion preset now ships an about section; empty it so the
+        # template has to seed its copy into an existing blank row.
+        about = existing.get("about")
+        if about is not None:
+            about.settings = {}
+            about.save(update_fields=["settings"])
         # Navbar and enquiry form are preserved rows the base presets may not
         # create; add them the way a configured shop would have them.
         navbar, _ = StorefrontSection.objects.get_or_create(
@@ -308,6 +314,11 @@ class TestSectionMerge:
             type=SectionType.NEWSLETTER,
             defaults={"order": 50, "enabled": True, "settings": {"title": "Old"}},
         )
+        # The fashion preset now ships a newsletter section; make its copy
+        # distinct so the preservation assertion is meaningful.
+        newsletter.settings = {"title": "Old"}
+        newsletter.enabled = True
+        newsletter.save(update_fields=["settings", "enabled"])
 
         template = make_template(author)
         with pytest.MonkeyPatch.context() as mp:
@@ -550,6 +561,11 @@ class TestPublishAndPublicReflection:
             type=SectionType.NEWSLETTER,
             defaults={"order": 60, "enabled": True, "settings": {"title": "Old"}},
         )
+        # Ensure the omitted section carries distinct copy to snapshot, even
+        # when the preset already supplied the row.
+        newsletter.settings = {"title": "Old"}
+        newsletter.enabled = True
+        newsletter.save(update_fields=["settings", "enabled"])
 
         template = make_template(author)
         response = apply(store, template)

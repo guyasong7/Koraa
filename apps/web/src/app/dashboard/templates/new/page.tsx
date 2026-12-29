@@ -1154,15 +1154,16 @@ export default function NewTemplatePage() {
                   <code>#c2410c</code>.
                 </li>
                 <li>
-                  <strong>Fonts:</strong> Inter, Outfit, Poppins, Lato, Raleway, Nunito.
+                  <strong>Fonts:</strong> Inter, Outfit, Poppins, Lato, Raleway, Nunito, Newsreader, Red Hat Text.
                 </li>
                 <li>
                   <strong>Button styles:</strong> rounded, square, pill.{" "}
                   <strong>Cards:</strong> compact, standard, large.
                 </li>
                 <li>
-                  <strong>Layouts:</strong> classic, editorial, boutique, menu,
-                  techgrid, showcase, service.
+                  <strong>Layouts:</strong> classic, editorial, boutique, wigs,
+                  skincare, accessories, menu, techgrid, showcase, service, home,
+                  crafts, digital, perfume, runway.
                 </li>
                 <li>
                   <strong>Sections:</strong> announcement_bar, navbar, hero, categories,

@@ -86,7 +86,15 @@ export interface SiteSettings {
   [key: string]: unknown;
 }
 
-export type FontFamily = "Inter" | "Outfit" | "Poppins" | "Lato" | "Raleway" | "Nunito";
+export type FontFamily =
+  | "Inter"
+  | "Outfit"
+  | "Poppins"
+  | "Lato"
+  | "Raleway"
+  | "Nunito"
+  | "Newsreader"
+  | "Red Hat Text";
 export type ButtonStyle = "rounded" | "square" | "pill";
 export type ProductCardStyle = "compact" | "standard" | "large";
 
@@ -112,7 +120,8 @@ export type StorefrontLayout =
   | "home"
   | "crafts"
   | "digital"
-  | "perfume";
+  | "perfume"
+  | "runway";
 
 export interface StorefrontConfig {
   id?: string;
@@ -214,6 +223,12 @@ export interface StorefrontProduct {
   file_count?: number;
   /** Services only: whether the card offers an enquiry rather than a price alone. */
   accepts_enquiries?: boolean;
+  /**
+   * Read-only size labels from the product's "Size" option, in the
+   * merchant's stored order. Absent on older payloads; the cart and checkout
+   * remain product-level, so cards render these as affordances only.
+   */
+  sizes?: string[];
 }
 
 /**

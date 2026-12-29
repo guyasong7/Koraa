@@ -16,6 +16,7 @@ import { trackEvent } from "@/lib/analytics";
 import { STOREFRONT_DEFAULTS } from "@/components/storefront/theme";
 import { FloatingWhatsApp } from "@/components/storefront/FloatingWhatsApp";
 import { formatPrice } from "@/components/storefront/shared";
+import { fontStack } from "@/components/storefront/fonts";
 import {
   isPlausibleEmail,
   isPlausibleMsisdn,
@@ -52,6 +53,7 @@ type StoreTheme = {
   text_color: string;
   secondary_color: string;
   font: string;
+  heading_font?: string;
   button_style: string;
   momo_phone: string | null;
   merchant_email: string | null;
@@ -187,6 +189,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
           text_color: data.config.text_color || STOREFRONT_DEFAULTS.text,
           secondary_color: data.config.secondary_color || STOREFRONT_DEFAULTS.secondary,
           font: data.config.font || STOREFRONT_DEFAULTS.font,
+          heading_font: data.config.heading_font || data.config.font || "Outfit",
           button_style: data.config.button_style || "rounded",
           momo_phone: data.store.momo_phone || null,
           merchant_email: data.store.merchant_email || null,
@@ -458,7 +461,8 @@ export default function CheckoutClient({ domain }: { domain: string }) {
   const bg = theme?.background_color || STOREFRONT_DEFAULTS.background;
   const textColor = theme?.text_color || STOREFRONT_DEFAULTS.text;
   const secondaryBg = theme?.secondary_color || STOREFRONT_DEFAULTS.secondary;
-  const font = theme?.font || STOREFRONT_DEFAULTS.font;
+  const font = fontStack(theme?.font || STOREFRONT_DEFAULTS.font, "Inter");
+  const headingFont = fontStack(theme?.heading_font || theme?.font, "Outfit");
   const radius = theme?.button_style === "square" ? "0px" : theme?.button_style === "pill" ? "9999px" : "10px";
 
   const cartEstimate = getCartTotal();
@@ -475,6 +479,7 @@ export default function CheckoutClient({ domain }: { domain: string }) {
     "--sf-text": textColor,
     "--sf-secondary": secondaryBg,
     "--sf-font": font,
+    "--sf-heading-font": headingFont,
     "--sf-r": radius,
   } as React.CSSProperties;
 

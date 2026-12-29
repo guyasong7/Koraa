@@ -519,7 +519,7 @@ def _serialize_products(store, request):
         # `category` is a FK read for every row below, so without this the
         # category strip costs one query per product.
         .select_related("category")
-        .prefetch_related("images", "variants", "files")
+        .prefetch_related("images", "options__values", "variants", "files")
         .order_by("-is_featured", "-created_at")[:50]
     )
     result = []
@@ -529,6 +529,23 @@ def _serialize_products(store, request):
         # queryset keeps this to the single prefetch above.
         gallery = sorted(p.images.all(), key=lambda i: (not i.is_primary, i.sort_order))
         primary = gallery[0] if gallery else None
+        # Size labels for cards that show a size row. The cart and checkout
+        # are still product-level, so these are read-only affordances rather
+        # than selectable variants; the option name is matched loosely because
+        # merchants type "Size", "size" and "Sizes" interchangeably.
+        size_option = next(
+            (
+                opt
+                for opt in p.options.all()
+                if opt.name.strip().lower() in ("size", "sizes")
+            ),
+            None,
+        )
+        sizes = (
+            [value.value.strip() for value in size_option.values.all() if value.value.strip()]
+            if size_option
+            else []
+        )
         result.append({
             "id": str(p.id),
             "name": p.name,
@@ -565,6 +582,9 @@ def _serialize_products(store, request):
             # want to be asked about this one, so the card shows a price and no
             # button rather than an enquiry link that leads nowhere useful.
             "accepts_enquiries": p.accepts_enquiries if p.is_service else False,
+            # Read-only size labels from a "Size" option, in the merchant's
+            # own order. Empty when the product has no size option.
+            "sizes": sizes,
             "image": _image_url(primary.image if primary else None, request),
             "images": [
                 _image_url(i.image, request) for i in gallery if i.image

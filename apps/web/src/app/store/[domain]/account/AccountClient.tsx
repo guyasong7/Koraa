@@ -30,6 +30,7 @@ import {
 import { apiErrorMessage, parseApiError } from "@/lib/apiErrors";
 import { STOREFRONT_DEFAULTS } from "@/components/storefront/theme";
 import { formatPrice, initials } from "@/components/storefront/shared";
+import { fontStack } from "@/components/storefront/fonts";
 import { toast } from "@/lib/toast";
 
 type StoreTheme = {
@@ -42,6 +43,7 @@ type StoreTheme = {
   text_color: string;
   secondary_color: string;
   font: string;
+  heading_font?: string;
   button_style: string;
   merchant_email: string | null;
   whatsapp: string | null;
@@ -524,6 +526,7 @@ export default function AccountClient({ domain }: { domain: string }) {
             secondary_color:
               data.config.secondary_color || STOREFRONT_DEFAULTS.secondary,
             font: data.config.font || STOREFRONT_DEFAULTS.font,
+            heading_font: data.config.heading_font || data.config.font || "Outfit",
             button_style: data.config.button_style || "rounded",
             merchant_email: data.store.merchant_email || data.store.email || null,
             whatsapp: data.store.whatsapp || null,
@@ -763,7 +766,8 @@ export default function AccountClient({ domain }: { domain: string }) {
   const bg = theme?.background_color || STOREFRONT_DEFAULTS.background;
   const textColor = theme?.text_color || STOREFRONT_DEFAULTS.text;
   const secondaryBg = theme?.secondary_color || STOREFRONT_DEFAULTS.secondary;
-  const font = theme?.font || STOREFRONT_DEFAULTS.font;
+  const font = fontStack(theme?.font || STOREFRONT_DEFAULTS.font, "Inter");
+  const headingFont = fontStack(theme?.heading_font || theme?.font, "Outfit");
   const radius =
     theme?.button_style === "square"
       ? "0px"
@@ -778,6 +782,7 @@ export default function AccountClient({ domain }: { domain: string }) {
     "--sa-text": textColor,
     "--sa-secondary": secondaryBg,
     "--sa-font": font,
+    "--sa-heading-font": headingFont,
     "--sa-r": radius,
     background: bg,
     color: textColor,

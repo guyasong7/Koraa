@@ -31,4 +31,5 @@ export const LAYOUT_CHOICES: LayoutChoice[] = [
   { key: "crafts",      label: "Handmade & Crafts", description: "Artisan split hero, stitched craft tiles and a maker story." },
   { key: "digital",     label: "Digital",     description: "Instant-download library with file counts and a dense list." },
   { key: "perfume",     label: "Perfume",     description: "White and red maison with product rails and fragrance tiles." },
+  { key: "runway",      label: "Runway",      description: "Luxury fashion campaign with product rails, edit tiles and a dark footer." },
 ];

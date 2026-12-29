@@ -178,6 +178,17 @@ PALETTES: dict[str, dict] = {
             "text_color": "#e8eefc",
         },
     },
+    "oxblood_cream": {
+        "name": "Oxblood & Cream",
+        "mood": "Heritage luxury, editorial warmth",
+        "colors": {
+            "primary_color": "#5b2333",
+            "secondary_color": "#ece2d9",
+            "accent_color": "#49192f",
+            "background_color": "#f7f2ec",
+            "text_color": "#1c1517",
+        },
+    },
 }
 
 
@@ -185,7 +196,7 @@ PALETTES: dict[str, dict] = {
 #
 # A heading face and a body face. Both must be in
 # ``StorefrontConfig.Font`` — the model validates them and the renderer
-# only self-hosts those six, so a seventh name would silently fall back
+# only self-hosts those eight, so a ninth name would silently fall back
 # to the browser default.
 #
 # Pairings exist because the renderer previously drove headings and body
@@ -229,6 +240,12 @@ PAIRINGS: dict[str, dict] = {
         "mood": "Quiet, readable",
         "heading_font": StorefrontConfig.Font.LATO,
         "font": StorefrontConfig.Font.LATO,
+    },
+    "newsreader_redhat": {
+        "name": "Newsreader & Red Hat Text",
+        "mood": "Editorial serif, modern sans",
+        "heading_font": StorefrontConfig.Font.NEWSREADER,
+        "font": StorefrontConfig.Font.RED_HAT_TEXT,
     },
 }
 
@@ -281,7 +298,7 @@ CATEGORIES: dict[str, dict] = {
     "fashion": {
         "name": "Fashion & Apparel",
         "blurb": "Clothing, shoes, bags, accessories",
-        "recommends": {"palette": "charcoal", "pairing": "raleway_lato", "kit": "editorial"},
+        "recommends": {"palette": "oxblood_cream", "pairing": "newsreader_redhat", "kit": "editorial"},
     },
     "beauty": {
         "name": "Beauty & Cosmetics",

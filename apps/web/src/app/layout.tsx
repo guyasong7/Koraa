@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Outfit, Poppins, Lato, Raleway, Nunito } from "next/font/google";
+import { Inter, Outfit, Poppins, Lato, Raleway, Nunito, Newsreader, Red_Hat_Text } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import Providers from "@/components/Providers";
@@ -9,13 +9,13 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
 
 /*
- * The other four storefront faces.
+ * The other storefront faces.
  *
  * StorefrontConfig has offered six fonts since it was written, but only
  * Inter and Outfit were ever loaded — a merchant who picked Poppins got
  * `font-family: Poppins, sans-serif` against a document that had never
  * heard of Poppins, so their shop silently rendered in the system sans.
- * All six are declared here so the choice means something.
+ * All eight are declared here so the choice means something.
  *
  * preload: false because these are opt-in: Koraa's own chrome uses Inter
  * and Outfit, and a route that never names Raleway should not spend a
@@ -25,7 +25,8 @@ const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
  *
  * Poppins and Lato are not variable fonts, so their weights have to be
  * enumerated. Lato has no 500/600/800 — the storefront asks for those and
- * the browser picks the nearest of what is listed.
+ * the browser picks the nearest of what is listed. Newsreader and Red Hat
+ * Text are variable fonts, so declaring a single face covers the range.
  *
  * Every option is written out per call. next/font resolves these at build
  * time by statically reading the call site, so it rejects a spread or a
@@ -58,8 +59,20 @@ const nunito = Nunito({
   preload: false,
   variable: "--font-nunito",
 });
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+  variable: "--font-newsreader",
+});
+const redHatText = Red_Hat_Text({
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+  variable: "--font-red-hat-text",
+});
 
-const FONT_VARS = [inter, outfit, poppins, lato, raleway, nunito]
+const FONT_VARS = [inter, outfit, poppins, lato, raleway, nunito, newsreader, redHatText]
   .map((f) => f.variable)
   .join(" ");
 

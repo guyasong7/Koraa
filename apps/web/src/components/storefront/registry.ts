@@ -27,6 +27,7 @@ import editorial from "./layouts/editorial";
 import home from "./layouts/home";
 import menu from "./layouts/menu";
 import perfume from "./layouts/perfume";
+import runway from "./layouts/runway";
 import service from "./layouts/service";
 import showcase from "./layouts/showcase";
 import skincare from "./layouts/skincare";
@@ -68,6 +69,7 @@ export const LAYOUTS: Record<StorefrontLayout, LayoutModule> = {
   crafts,
   digital,
   perfume,
+  runway,
 };
 
 /**

@@ -26,6 +26,8 @@ class StorefrontConfig(models.Model):
         LATO = "Lato", _("Lato")
         RALEWAY = "Raleway", _("Raleway")
         NUNITO = "Nunito", _("Nunito")
+        NEWSREADER = "Newsreader", _("Newsreader")
+        RED_HAT_TEXT = "Red Hat Text", _("Red Hat Text")
 
     class ButtonStyle(models.TextChoices):
         ROUNDED = "rounded", _("Rounded")
@@ -73,6 +75,7 @@ class StorefrontConfig(models.Model):
         CRAFTS = "crafts", _("Handmade & Crafts — maker stories and artisan edits")
         DIGITAL = "digital", _("Digital — instant-delivery product library")
         PERFUME = "perfume", _("Perfume — luxury fragrance, campaign-led")
+        RUNWAY = "runway", _("Runway — luxury fashion campaign")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.OneToOneField(
