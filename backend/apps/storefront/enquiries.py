@@ -348,7 +348,7 @@ def notify(submission: FormSubmission) -> bool:
     sent = False
     try:
         message = EmailMultiAlternatives(
-            subject=f"New enquiry from {who} — {store.name}",
+            subject=f"New enquiry from {who} | {store.name}",
             body=_plain(context, for_sender=False),
             from_email=settings.NOTIFICATION_FROM_EMAIL,
             to=recipients,
@@ -371,7 +371,7 @@ def notify(submission: FormSubmission) -> bool:
     if form and form.send_copy_to_sender and submission.sender_email:
         try:
             copy = EmailMultiAlternatives(
-                subject=f"We got your message — {store.name}",
+                subject=f"We got your message | {store.name}",
                 body=_plain(context, for_sender=True),
                 from_email=settings.NOTIFICATION_FROM_EMAIL,
                 to=[submission.sender_email],

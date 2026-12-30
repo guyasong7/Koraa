@@ -80,7 +80,8 @@ function storeDescription(store: Store): string {
 }
 
 function storeTitle(store: Store, path: StorefrontPath): string {
-  if (path === "/shop") return `Shop — ${store.name}`;
+  // Storefront tabs carry the shop name alone on both pages.
+  if (path === "/shop") return store.name;
   return text(store.seo_title) || store.name;
 }
 

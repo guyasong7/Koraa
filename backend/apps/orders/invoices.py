@@ -141,7 +141,7 @@ def send_invoice(order: Order) -> bool:
         return False
 
     context = build_context(order)
-    subject = f"Invoice {context['reference']} — {order.store.name}"
+    subject = f"Invoice {context['reference']} | {order.store.name}"
 
     try:
         message = EmailMultiAlternatives(
