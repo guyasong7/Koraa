@@ -53,7 +53,6 @@ export interface SiteSettings {
   date_format?: "dmy" | "mdy" | "ymd";
   first_day_of_week?: "mon" | "sun";
 
-  cookie_banner?: "off" | "notice" | "consent";
   cookie_banner_text?: string;
   cookie_policy_url?: string;
   privacy_policy_url?: string;

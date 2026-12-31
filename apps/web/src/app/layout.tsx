@@ -3,6 +3,7 @@ import { Inter, Outfit, Poppins, Lato, Raleway, Nunito, Newsreader, Red_Hat_Text
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import Providers from "@/components/Providers";
+import PlatformCookieConsent from "@/components/PlatformCookieConsent";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -155,6 +156,7 @@ export default function RootLayout({
       >
         <Providers>{children}</Providers>
         <Analytics />
+        <PlatformCookieConsent />
       </body>
     </html>
   );

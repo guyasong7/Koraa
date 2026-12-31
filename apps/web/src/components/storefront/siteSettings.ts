@@ -18,7 +18,6 @@ import type { SiteSettings, Store } from "../../types/storefront";
 
 const FALLBACK: SiteSettings = {
   availability: "public",
-  cookie_banner: "off",
   pinterest_save: "off",
   image_optimization: "auto",
   image_quality: 80,
@@ -65,8 +64,7 @@ export function useImageAttrs(): {
  *
  * Built by hand rather than by loading Pinterest's `pinit.js`: that script
  * rewrites the DOM around every image it finds, which fights the layouts, and
- * it is a third-party tag on a shop whose Cookies panel may be set to ask
- * before anything like that loads.
+ * it is a third-party script that should not load without the visitor's say.
  */
 export function pinterestSaveUrl(
   store: Store,

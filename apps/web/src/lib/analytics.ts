@@ -11,11 +11,9 @@
  * **It never runs in the editor preview.** A merchant restyling their hero
  * would otherwise spend the afternoon becoming their own best customer.
  *
- * **It asks before measuring, where the merchant has chosen to ask.** A
- * `consent` cookie banner is a real question, so nothing is sent until the
- * visitor has said yes. A `notice` banner, or none, is not a question — and
- * this tracker stores no identifier for it to be a question about; see
- * `backend/apps/analytics/models.py`.
+ * **It asks before measuring.** Every storefront shows the cookie dialog, so
+ * nothing is sent until the visitor clicks Allow cookies. This tracker stores
+ * no identifier of its own — see `backend/apps/analytics/models.py`.
  *
  * The wire format is one small JSON POST per event, sent with `keepalive` so a
  * visitor who clicks away mid-request is still counted. The endpoint answers
@@ -24,10 +22,9 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { useStorefront } from "@/components/StorefrontProvider";
-import { CONSENT_EVENT, cookieChoice } from "@/components/storefront/CookieBanner";
-import { useSiteSettings } from "@/components/storefront/siteSettings";
 
 import { API_BASE_URL } from "./apiUrl";
+import { CONSENT_EVENT, cookieChoice } from "./cookieConsent";
 
 /** Kept in step with `Event.Kind` in `backend/apps/analytics/models.py`. */
 export type AnalyticsKind =
@@ -50,15 +47,14 @@ export interface TrackExtra {
 const ENDPOINT = `${API_BASE_URL}/public/analytics/collect/`;
 
 /**
- * Whether the visitor has agreed, for the banner mode this shop is running.
+ * Whether the visitor has allowed cookies for this shop.
  *
- * `banner` is `SiteSettings.cookie_banner`. An unrecognised value is treated as
- * the strictest reading, so a future mode cannot accidentally start collecting.
+ * A missing answer counts as a refusal: the dialog is how a visitor agrees,
+ * and analytics must never run ahead of it.
  */
-function permitted(slug: string, banner: string, isPreview: boolean): boolean {
+function permitted(slug: string, isPreview: boolean): boolean {
   if (isPreview) return false;
   if (typeof window === "undefined") return false;
-  if (banner === "off" || banner === "notice") return true;
   return cookieChoice(slug) === "accepted";
 }
 
@@ -72,13 +68,11 @@ function permitted(slug: string, banner: string, isPreview: boolean): boolean {
 export function trackEvent(args: {
   slug: string;
   kind: AnalyticsKind;
-  /** `SiteSettings.cookie_banner` for this shop: "off" | "notice" | "consent". */
-  banner?: string;
   isPreview?: boolean;
 } & TrackExtra): boolean {
-  const { slug, kind, banner = "off", isPreview = false } = args;
+  const { slug, kind, isPreview = false } = args;
   if (!slug) return false;
-  if (!permitted(slug, banner, isPreview)) return false;
+  if (!permitted(slug, isPreview)) return false;
 
   try {
     const body = JSON.stringify({
@@ -115,29 +109,25 @@ export function trackEvent(args: {
 /**
  * A tracker bound to the storefront being rendered.
  *
- * Every call site gets the shop, the consent mode and the preview flag from
- * here rather than passing them along, so there is one place where the decision
- * to send is made.
+ * Every call site gets the shop and the preview flag from here rather than
+ * passing them along, so there is one place where the decision to send is made.
  */
 export function useStorefrontTracker(): (kind: AnalyticsKind, extra?: TrackExtra) => boolean {
   const { store, isPreview } = useStorefront();
-  const settings = useSiteSettings();
-  const banner = String(settings.cookie_banner ?? "off");
   const slug = store?.slug ?? "";
 
   return useCallback(
-    (kind, extra = {}) => trackEvent({ slug, kind, banner, isPreview, ...extra }),
-    [slug, banner, isPreview],
+    (kind, extra = {}) => trackEvent({ slug, kind, isPreview, ...extra }),
+    [slug, isPreview],
   );
 }
 
 /**
  * One page view per path, for as long as this component is mounted.
  *
- * The re-fire on consent matters more than it looks: on a shop running a
- * `consent` banner, a first-time visitor's opening page view is suppressed a
- * moment before they click Accept. Without this, the shops that ask permission
- * would be the shops whose traffic looks like nothing.
+ * The re-fire on consent matters more than it looks: a first-time visitor's
+ * opening page view is suppressed a moment before they click Allow cookies.
+ * Without this, consenting shops would look like they had no traffic at all.
  */
 export function usePageView(path?: string): void {
   const track = useStorefrontTracker();

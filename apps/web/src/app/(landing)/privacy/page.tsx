@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     "How Koraa collects, uses and protects the personal data of merchants and their customers.",
 };
 
-const LAST_UPDATED = "2 September 2026";
+const LAST_UPDATED = "31 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -175,7 +175,9 @@ export default function PrivacyPage() {
                 country (derived from the IP address, which is then
                 discarded). This data is attributed to your store, not to an
                 individual visitor, and is presented in the analytics section
-                of your dashboard.
+                of your dashboard. Storefront analytics run only after the
+                visitor chooses "Allow cookies" in the storefront cookie
+                dialog; visitors who choose "Essential only" are not measured.
               </p>
               <p>
                 When a customer places an order they provide a name, phone
@@ -187,7 +189,8 @@ export default function PrivacyPage() {
               </p>
               <p>
                 Customers do not need a Koraa account to buy from your store.
-                We do not set tracking cookies on storefront pages.
+                We do not set advertising cookies or run tracking pixels on
+                storefront pages.
               </p>
             </section>
 
@@ -233,12 +236,29 @@ export default function PrivacyPage() {
                   preferences (such as your chosen theme). No personal data is
                   stored here.
                 </li>
+                <li>
+                  <strong>Cookie choice</strong> — your answer to the cookie
+                  dialog, stored in local storage so we do not ask again on
+                  every page.
+                </li>
               </ul>
+              <p>
+                On koraa.cm and on Koraa storefronts, a cookie dialog lets each
+                visitor choose "Allow cookies" or "Essential only". The choice
+                is saved in local storage under{" "}
+                <code>koraa.platform.cookies</code> for Koraa and{" "}
+                <code>koraa.cookies.&lt;shop&gt;</code> for a storefront. On a
+                storefront, essential cookies and local storage keep the
+                shopping cart, checkout and account session working; optional
+                storefront analytics are sent only after the visitor allows
+                cookies.
+              </p>
               <p>
                 We do not use advertising cookies, fingerprinting, or any form
                 of cross-site tracking. We do not run Google Analytics or
-                Meta Pixel. Our own analytics are first-party only and use
-                aggregated, IP-discarded data as described in section 4.
+                Meta Pixel. Storefront analytics are first-party only, use
+                aggregated, IP-discarded data as described in section 4, and
+                run only when the visitor has allowed cookies.
               </p>
             </section>
 

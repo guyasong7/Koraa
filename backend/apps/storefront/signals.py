@@ -40,8 +40,8 @@ def _invalidate_store(instance) -> None:
 @receiver(post_delete, sender=Store)
 def on_store_change(sender, instance, **kwargs):
     """The store row itself: name, logo, currency, contact details, SEO, and
-    the site_settings JSON blob that carries availability and the cookie
-    banner. Publishing and unpublishing land here too."""
+    the site_settings JSON blob that carries availability, privacy links and
+    other shop-wide preferences. Publishing and unpublishing land here too."""
     sf_cache.invalidate(instance.pk)
 
 

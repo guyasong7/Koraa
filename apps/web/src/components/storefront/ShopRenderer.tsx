@@ -14,7 +14,6 @@ import { resolveLayout, resolveLayoutKey } from "./registry";
 import { fontStack } from "./fonts";
 import CartDrawer from "./CartDrawer";
 import ProductDialog from "./ProductDialog";
-import { CookieBanner } from "./CookieBanner";
 import { FloatingWhatsApp } from "./FloatingWhatsApp";
 import { STOREFRONT_DEFAULTS } from "./theme";
 import { useSearchParams } from "next/navigation";
@@ -163,7 +162,6 @@ export function ShopRenderer() {
           
           <CartDrawer />
           <ProductDialog />
-          <CookieBanner />
           <FloatingWhatsApp
             phone={store.whatsapp}
             message={`Hello ${store.name}, I have a question.`}

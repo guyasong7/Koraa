@@ -173,7 +173,6 @@ export default function CheckoutClient({ domain }: { domain: string }) {
         if (useCartStore.getState().items.length > 0) {
           trackEvent({
             slug,
-            banner: String(data?.settings?.cookie_banner ?? "off"),
             kind: "checkout_start",
           });
         }

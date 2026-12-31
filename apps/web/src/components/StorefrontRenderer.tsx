@@ -788,11 +788,11 @@ const CARD_METRICS: Record<string, Record<string, string>> = {
 
 // ── Root renderer ─────────────────────────────────────────────────────────────
 export function StorefrontRenderer() {
-  const { config, sections, store } = useStorefront();
+  const { config, sections, store, isPreview } = useStorefront();
   const siteSettings = useSiteSettings();
 
   // The one page view for this shop. Sends nothing in the editor preview, and
-  // nothing until the visitor agrees where the merchant runs a consent banner.
+  // nothing until the visitor clicks Allow cookies in the storefront dialog.
   usePageView();
 
   const radius = BUTTON_RADIUS[config.button_style] ?? BUTTON_RADIUS.rounded;
@@ -878,10 +878,10 @@ export function StorefrontRenderer() {
         phone={store.whatsapp}
         message={`Hello ${store.name}, I have a question.`}
       />
-      {/* Fixed-position, so it sits outside the section flow and no layout has
-          to leave room for it. Renders nothing unless the merchant turned it
-          on in Cookies and Data Privacy. */}
-      <CookieBanner />
+      {/* Published storefronts get their dialog from the [domain] layout, so
+          this one is only for the dashboard preview (a sibling route without
+          that layout). Fixed-position, so it adds nothing to the page flow. */}
+      {isPreview && <CookieBanner />}
       {/* Mounted once here rather than per layout: both are fixed overlays that
           render nothing until opened, and every layout's cards drive them
           through the two contexts above. */}

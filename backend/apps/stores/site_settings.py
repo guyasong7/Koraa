@@ -242,22 +242,15 @@ PANELS: list[Panel] = [
     Panel(
         key="privacy",
         title="Cookies and Data Privacy",
-        blurb="What visitors are told about cookies, and where your policies "
-              "live.",
+        blurb="What visitors are told in your cookie dialog, and where your "
+              "policies live.",
         fields=[
             Field(
-                "cookie_banner", "Cookie banner", CHOICE, default="off",
-                choices=(
-                    ("off", "Off"),
-                    ("notice", "Notice — tells visitors, no choice offered"),
-                    ("consent", "Consent — analytics wait for agreement"),
-                ),
-                help="Consent mode holds analytics back until the visitor "
-                     "agrees, which is what GDPR asks for if you sell into Europe.",
-            ),
-            Field(
-                "cookie_banner_text", "Banner text", TEXT, default="", max_length=400,
-                depends_on={"key": "cookie_banner", "value": "notice"},
+                "cookie_banner_text", "Dialog text", TEXT, default="", max_length=400,
+                help="Shown in the cookie dialog on every storefront page. "
+                     "Leave blank to use the standard wording — allowing "
+                     "cookies means analytics may run; essential only keeps "
+                     "the shop working without measurement.",
             ),
             Field("cookie_policy_url", "Cookie policy link", URL, default=""),
             Field("privacy_policy_url", "Privacy policy link", URL, default=""),

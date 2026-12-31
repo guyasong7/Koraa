@@ -573,8 +573,8 @@ function TrafficTab({ data, multi }: { data: TrafficReport; multi: boolean }) {
 
       <MeasuredNote>
         These are measured, not absolute. A visitor is identified by a hash that changes at midnight,
-        so somebody who came on three days counts as three visitors — and a visitor who declined your
-        cookie banner, or whose browser blocks the request, is not counted at all. Order and revenue
+        so somebody who came on three days counts as three visitors — and a visitor who chose Essential
+        only in the storefront cookie dialog, or whose browser blocks the request, is not counted at all. Order and revenue
         figures on the Sales tab do not depend on any of this.
       </MeasuredNote>
 
@@ -671,7 +671,7 @@ function EngagementTab({ data, multi }: { data: EngagementReport; multi: boolean
 
       <MeasuredNote>
         Everything except enquiries and paid orders is measured from the storefront, so a visitor who
-        declined your cookie banner is missing from it. Enquiries and paid orders are counted exactly,
+        chose Essential only in the storefront cookie dialog is missing from it. Enquiries and paid orders are counted exactly,
         which is why the last step of the funnel below carries no percentage — it is not comparable
         with the sampled steps above it.
       </MeasuredNote>
